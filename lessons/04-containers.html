@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 4 — Containers on ECS Fargate</title>
+<meta name="description" content="Task definitions, services, the two roles, Spot capacity and automatic scaling, in Simplified Technical English.">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="breadcrumb"><a href="../index.html">Course plan</a> / Lesson 4</p>
+
+<header class="masthead">
+  <p class="kicker">Lesson 4 of 9 · Compute</p>
+  <h1>Containers on ECS Fargate</h1>
+  <p class="sub">Lesson 3 built the network. This lesson puts the application inside it: how AWS starts a
+  container, which permissions the container carries, and how the number of containers follows the load.</p>
+</header>
+
+<div class="box predict">
+  <span class="label">Answer this before you read</span>
+  <p>Every container in this system carries two roles. One role is for AWS, to <b>start</b> the container. The
+  other role is for the <b>running code</b>.</p>
+  <p>The application needs a password from Secrets Manager. AWS puts the password into the container as a
+  setting, before the code starts.</p>
+  <p><b>Which role needs permission to read that secret?</b> Choose one, and keep your answer.</p>
+</div>
+
+<p class="lead">After this lesson you can read a task definition, explain both roles, and say what happens to a
+request while AWS replaces a container.</p>
+
+<h2><span class="num">1</span>Five words, in the right order</h2>
+
+<p>People use these five words as if they mean the same thing. They do not.</p>
+
+<figure>
+<svg viewBox="0 0 720 250" role="img" aria-label="Diagram: a cluster holds a service, the service holds three tasks, each task holds one container. A task definition beside them is the recipe.">
+  <defs>
+    <marker id="d1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#000"/>
+    </marker>
+  </defs>
+
+  <rect x="16" y="36" width="440" height="188" fill="#fff" stroke="#000" stroke-width="1.6"/>
+  <text x="28" y="56" font-size="12.5" font-weight="650">Cluster</text>
+  <text x="90" y="56" font-size="11" fill="#555">— only a name that groups services. It costs nothing.</text>
+
+  <rect x="30" y="68" width="412" height="142" fill="#f6f6f6" stroke="#000" stroke-width="1.4"/>
+  <text x="42" y="88" font-size="12.5" font-weight="650">Service</text>
+  <text x="104" y="88" font-size="11" fill="#555">— "keep this many tasks alive, and replace a dead one".</text>
+
+  <g font-size="11">
+    <rect x="44" y="104" width="124" height="90" fill="#fff" stroke="#000" stroke-width="1.2"/>
+    <text x="106" y="124" text-anchor="middle" font-weight="650">Task</text>
+    <rect x="56" y="134" width="100" height="48" fill="#f6f6f6" stroke="#000" stroke-width="1"/>
+    <text x="106" y="154" text-anchor="middle">container</text>
+    <text x="106" y="170" text-anchor="middle" fill="#555">the process</text>
+
+    <rect x="180" y="104" width="124" height="90" fill="#fff" stroke="#000" stroke-width="1.2"/>
+    <text x="242" y="124" text-anchor="middle" font-weight="650">Task</text>
+    <rect x="192" y="134" width="100" height="48" fill="#f6f6f6" stroke="#000" stroke-width="1"/>
+    <text x="242" y="154" text-anchor="middle">container</text>
+
+    <rect x="316" y="104" width="112" height="90" fill="#fff" stroke="#000" stroke-width="1.2"/>
+    <text x="372" y="124" text-anchor="middle" font-weight="650">Task</text>
+    <rect x="328" y="134" width="88" height="48" fill="#f6f6f6" stroke="#000" stroke-width="1"/>
+    <text x="372" y="154" text-anchor="middle">container</text>
+  </g>
+
+  <rect x="496" y="46" width="208" height="168" fill="#fff" stroke="#000" stroke-width="1.6"/>
+  <text x="510" y="66" font-size="12.5" font-weight="650">Task definition</text>
+  <text x="510" y="81" font-size="10.5" fill="#555">the recipe, version 7</text>
+  <g font-size="11">
+    <text x="510" y="104">the image to run</text>
+    <text x="510" y="124">the CPU and the memory</text>
+    <text x="510" y="144">the two roles</text>
+    <text x="510" y="164">the settings and secrets</text>
+    <text x="510" y="184">where the logs go</text>
+    <text x="510" y="204">the port to open</text>
+  </g>
+  <path d="M492,130 C 470,130 470,139 446,139" fill="none" stroke="#000" stroke-width="1.2" marker-end="url(#d1)"/>
+</svg>
+<figcaption><b>The recipe is not the meal.</b> A task definition describes a task. The service makes real tasks
+from it. A change to the recipe makes version 8; the running tasks keep version 7 until the service replaces them.</figcaption>
+</figure>
+
+<dl class="terms">
+  <dt>Image</dt><dd>The built application in a file. It does not run. It waits in a registry.</dd>
+  <dt>Task definition</dt><dd>The recipe. Each save makes a new, numbered version. Nothing runs because of it.</dd>
+  <dt>Task</dt><dd>One running copy. It has its own network card and its own address.</dd>
+  <dt>Service</dt><dd>A rule that keeps a number of tasks alive, and connects them to a load balancer.</dd>
+  <dt>Cluster</dt><dd>A name that groups services. It is free, and it holds no machines on Fargate.</dd>
+</dl>
+
+<h2><span class="num">2</span>Fargate: who owns the server</h2>
+
+<p>ECS can run your containers in two ways.</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th></th><th>EC2 capacity</th><th>Fargate</th></tr></thead>
+  <tbody>
+    <tr><td>Who owns the servers</td><td>You do.</td><td>AWS does. You never see them.</td></tr>
+    <tr><td>You must</td><td>choose sizes, patch the operating system, watch disk space, fit containers onto machines</td><td>say the CPU and the memory for each task</td></tr>
+    <tr><td>You pay for</td><td>the machines, also when they are idle</td><td>the CPU and memory of each task, for each second it runs</td></tr>
+    <tr><td>Cheaper when</td><td>the load is large and steady</td><td>the load changes, or the team is small</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>This system uses Fargate only. A small team must not spend its time on operating systems.</p>
+
+<h3>Two rules of Fargate that surprise people</h3>
+
+<ol>
+  <li><b>You cannot choose any CPU and memory pair.</b> AWS permits a fixed list, for example 0.5 vCPU with 1 GB,
+  1 vCPU with 2 GB, and so on. A pair that is not on the list fails.</li>
+  <li><b>Fargate refuses some Linux settings.</b> For example, a container that asks for extra Linux capabilities
+  is refused. A plan cannot find this, because AWS only refuses at apply time. This repository has a module and a
+  script for exactly that problem. Lesson 2, section 8 described them.</li>
+</ol>
+
+<h3>ARM processors</h3>
+
+<p>The task definition in this repository asks for <code>ARM64</code>. ARM processors cost about 20 percent less
+than the older kind for the same work.</p>
+
+<p>The cost for you: you must build the image for ARM. An image that you build on an older computer does not
+start, and the error message is poor. The build command must name the platform.</p>
+
+<h2><span class="num">3</span>The two roles</h2>
+
+<p>Now the question from the start of the lesson. This is the most common mistake in ECS, in every company.</p>
+
+<figure>
+<svg viewBox="0 0 720 260" role="img" aria-label="Diagram: a timeline. Before the code starts, the execution role pulls the image and reads the secrets. After the code starts, the task role is used for every call that the code makes.">
+  <defs>
+    <marker id="d2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#000"/>
+    </marker>
+  </defs>
+
+  <line x1="30" y1="128" x2="694" y2="128" stroke="#000" stroke-width="1.4" marker-end="url(#d2)"/>
+  <text x="684" y="148" font-size="10.5" fill="#555" text-anchor="end">time</text>
+  <line x1="360" y1="40" x2="360" y2="220" stroke="#000" stroke-width="1" stroke-dasharray="4 4"/>
+  <text x="360" y="32" font-size="11.5" text-anchor="middle" font-weight="650">the code starts here</text>
+
+  <rect x="30" y="46" width="312" height="70" fill="#f6f6f6" stroke="#000" stroke-width="1.6"/>
+  <text x="186" y="68" font-size="12.5" text-anchor="middle" font-weight="650">EXECUTION ROLE</text>
+  <text x="186" y="86" font-size="11" text-anchor="middle">AWS uses it, before your code exists</text>
+  <text x="186" y="104" font-size="11" text-anchor="middle" fill="#555">pull the image · open the log group · read the secrets</text>
+
+  <rect x="378" y="140" width="316" height="70" fill="#fff" stroke="#000" stroke-width="1.6"/>
+  <text x="536" y="162" font-size="12.5" text-anchor="middle" font-weight="650">TASK ROLE</text>
+  <text x="536" y="180" font-size="11" text-anchor="middle">your code uses it, for every AWS call</text>
+  <text x="536" y="198" font-size="11" text-anchor="middle" fill="#555">read a bucket · write a file · call another service</text>
+
+  <text x="30" y="240" font-size="11" fill="#555">A permission on the wrong role gives you "access denied", and the code looks correct.</text>
+</svg>
+<figcaption><b>Two roles, two moments.</b> The execution role acts before your code exists. The task role acts
+only after it starts.</figcaption>
+</figure>
+
+<div class="box">
+  <span class="label">The answer to the opening question</span>
+  <p>The <b>execution role</b> needs the permission to read the secret.</p>
+  <p>AWS reads the secret and puts the value into the container as a setting. This happens before your code runs,
+  so your code never calls Secrets Manager, and the task role needs nothing.</p>
+  <p>If the application reads a secret by itself, while it runs, then the <b>task role</b> needs the permission
+  instead. Both designs exist in this repository. Which role you need depends on <b>who reads the value</b>, not
+  on what the value is.</p>
+</div>
+
+<h3>How a secret enters a container</h3>
+
+<p>A task definition has two lists, and the difference is important:</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>List</th><th>It holds</th><th>Who can see it</th></tr></thead>
+  <tbody>
+    <tr><td><code>environment</code></td><td>plain values: the address of the database, the name of a bucket</td><td>anybody who can read the task definition</td></tr>
+    <tr><td><code>secrets</code></td><td>the <b>name</b> of a secret, never the value</td><td>the value appears only inside the running container</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>The value is not in the image, not in Git and not in the task definition. It exists in Secrets Manager, and in
+the memory of the running container. This is the correct way to give a password to an application.</p>
+
+<details class="check">
+  <summary>An engineer adds a bucket permission to the execution role. The application still cannot read the bucket. Why?</summary>
+  <div class="answer">
+    <p>Because the application code runs with the <b>task role</b>. The execution role stopped working the moment
+    the container started.</p>
+    <p>Remember the rule as a sentence: <i>the execution role brings the container to life; the task role is the
+    life it then has.</i></p>
+  </div>
+</details>
+
+<h2><span class="num">4</span>The service: how a version changes with no downtime</h2>
+
+<p>A service holds four settings that together give a safe deploy. This system sets all four.</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Setting</th><th>Value here</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td>minimum healthy percent</td><td>100</td><td>Never go below the full number of healthy tasks. The new task starts <b>before</b> an old one stops.</td></tr>
+    <tr><td>maximum percent</td><td>200</td><td>Permit twice the number for a short time, during the change.</td></tr>
+    <tr><td>circuit breaker, with rollback</td><td>on</td><td>A new version that never becomes healthy is removed, and the old version returns. Nobody must watch it.</td></tr>
+    <tr><td>health check grace period</td><td>60 seconds</td><td>Give a new task one minute to start before the health checks can fail it.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>Read these four lines in <code>infra/main/containers.tf</code>, near the end of the service block. Four lines
+give you a deploy that cannot take the system down. Very few teams set all four.</p>
+
+<div class="box">
+  <span class="label">A detail that teaches a habit</span>
+  <p>The same service block ends with <code>ignore_changes = [desired_count]</code>.</p>
+  <p>Terraform owns the service. The automatic scaler owns the <b>number of tasks</b>. Without that line, every
+  deploy would set the number back to the minimum, and a busy system would lose containers at the worst moment.</p>
+  <p>When two systems both change one field, you must say which one owns it.</p>
+</div>
+
+<h2><span class="num">5</span>Spot capacity</h2>
+
+<p>Fargate sells the same container in two ways:</p>
+
+<ul>
+  <li><b>Regular.</b> It runs until you stop it.</li>
+  <li><b>Spot.</b> It costs up to 70 percent less. AWS can take it back at any moment, and it gives two minutes of
+  warning.</li>
+</ul>
+
+<p>This system mixes both with one rule: the <b>first</b> containers always run on regular capacity, and the
+<b>extra</b> ones that scaling adds run mostly on Spot. The service block writes it as a base and a weight.</p>
+
+<p>Therefore the system is cheap when it is busy, and it never loses its last container.</p>
+
+<div class="box warn">
+  <span class="label">Where Spot is wrong</span>
+  <p>The automation service in this system runs exactly one container, never on Spot, because it holds work in
+  memory. If AWS took that container back, the work in it would be lost.</p>
+  <p>Use Spot for work that can start again. Do not use it for work that exists in one place only.</p>
+</div>
+
+<h2><span class="num">6</span>Automatic scaling</h2>
+
+<p>Application Auto Scaling is a separate service from ECS. It changes the number of tasks. You give it a target,
+and it works to keep the measurement near that target.</p>
+
+<p>This system has two targets for the web service: average CPU near 60 percent, and about 150 requests each
+minute for each container. Either target can add a container. The number stays between a minimum and a
+maximum.</p>
+
+<figure>
+<svg viewBox="0 0 720 230" role="img" aria-label="Chart: when CPU rises above the target, a container is added after 60 seconds. When the load falls, a container is removed only after 300 quiet seconds.">
+  <text x="16" y="16" font-size="11" fill="#555">average CPU of the containers</text>
+  <line x1="60" y1="24" x2="60" y2="112" stroke="#000" stroke-width="1"/>
+  <line x1="60" y1="112" x2="700" y2="112" stroke="#000" stroke-width="1"/>
+  <line x1="60" y1="66" x2="700" y2="66" stroke="#000" stroke-width="1" stroke-dasharray="4 4"/>
+  <text x="704" y="70" font-size="10" fill="#555" text-anchor="end"> </text>
+  <text x="64" y="62" font-size="10" fill="#555">target 60%</text>
+  <polyline points="60,104 130,100 180,86 215,56 260,40 310,44 360,58 410,76 470,90 540,96 620,100 700,102"
+            fill="none" stroke="#000" stroke-width="1.8"/>
+
+  <text x="16" y="146" font-size="11" fill="#555">number of containers</text>
+  <line x1="60" y1="152" x2="60" y2="208" stroke="#000" stroke-width="1"/>
+  <line x1="60" y1="208" x2="700" y2="208" stroke="#000" stroke-width="1"/>
+  <polyline points="60,198 230,198 230,182 300,182 300,168 540,168 540,182 640,182 640,198 700,198"
+            fill="none" stroke="#000" stroke-width="1.8"/>
+  <text x="46" y="202" font-size="10" text-anchor="end">1</text>
+  <text x="46" y="186" font-size="10" text-anchor="end">2</text>
+  <text x="46" y="172" font-size="10" text-anchor="end">3</text>
+
+  <line x1="230" y1="24" x2="230" y2="208" stroke="#6b6b6b" stroke-width="0.8" stroke-dasharray="2 3"/>
+  <line x1="540" y1="24" x2="540" y2="208" stroke="#6b6b6b" stroke-width="0.8" stroke-dasharray="2 3"/>
+  <text x="238" y="36" font-size="10.5">above the target → add one after 60 s</text>
+  <text x="548" y="36" font-size="10.5" text-anchor="end">quiet for 300 s → remove one</text>
+  <text x="60" y="226" font-size="10.5" fill="#555">Scaling out is fast. Scaling in is slow, on purpose: a short quiet moment must not remove a container that the next minute needs.</text>
+</svg>
+<figcaption><b>Why the two waiting times differ.</b> A wrong decision to add a container costs a little money.
+A wrong decision to remove one costs the users their speed.</figcaption>
+</figure>
+
+<details class="check">
+  <summary>Requests rise, but the CPU stays at 30 percent. Does the system add a container?</summary>
+  <div class="answer">
+    <p>Yes, if the requests for each container go above 150 each minute. The second target is there exactly for
+    this case: work that waits (for the database, or for another service) raises the request count without raising
+    the CPU.</p>
+    <p>One measurement is never enough. Choose a target for the resource that runs out first.</p>
+  </div>
+</details>
+
+<h2><span class="num">7</span>One-off tasks</h2>
+
+<p>Not every container is a service. Some work starts, finishes and stops. Database migrations are the clearest
+example.</p>
+
+<p>This system has a second task definition for that, with the same image family but a different command. The
+deploy script starts it once with <code>RunTask</code>, waits for it, and reads its exit code. Nothing keeps it
+alive, because nothing should.</p>
+
+<p>Use a service for work that must always run. Use a one-off task for work that must run once.</p>
+
+<h2><span class="num">8</span>Task protection</h2>
+
+<p>A deploy stops old containers. If a container holds work that nobody else can continue, the work is lost.</p>
+
+<p>ECS has an answer: a container can mark itself as protected while it is busy, and remove the mark when it is
+free. ECS then does not stop it during a deploy.</p>
+
+<p>The automation service in this system uses this. It also forwards new work to the newer container as soon as
+one exists, and it finishes only what it already holds. The deploy waits for it.</p>
+
+<h2><span class="num">9</span>Mistakes that cost hours</h2>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>What you see</th><th>The usual cause</th></tr></thead>
+  <tbody>
+    <tr><td>The task stops immediately, with no application log</td><td>The failure happened before your code started. Look at the "stopped reason" of the task, and at the execution role.</td></tr>
+    <tr><td><code>CannotPullContainerError</code></td><td>The execution role cannot read the registry, or the subnet has no way to reach it.</td></tr>
+    <tr><td><code>ResourceInitializationError</code> about a secret</td><td>The execution role lacks permission on that secret, or on the KMS key that encrypts it.</td></tr>
+    <tr><td>The task starts, then stops after about a minute, again and again</td><td>The health check fails. The application does not answer on the path or the port that the target group uses.</td></tr>
+    <tr><td><code>exec format error</code></td><td>The image is built for the wrong processor. Build it for ARM.</td></tr>
+    <tr><td>A deploy makes the task count fall to the minimum</td><td>The service does not ignore the desired count, so Terraform fights the scaler.</td></tr>
+    <tr><td>The new version never becomes healthy, and the old one returns</td><td>The circuit breaker worked correctly. Read the task logs of the new version.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2><span class="num">10</span>What to read in the repository</h2>
+
+<ol>
+  <li><p class="repo-ref">infra/main/containers.tf</p><p>The whole file. Find in order: the registries, the log groups, the cluster, the capacity providers, the task definition, and the service with its four safety settings.</p></li>
+  <li><p class="repo-ref">infra/main/scaling.tf</p><p>41 lines. Two scaling policies. Read the two cooldown numbers and say why they differ.</p></li>
+  <li><p class="repo-ref">infra/main/iam.tf</p><p>Open it again, now with lesson 4 in your head. Find the execution role and the task role, and read what each one permits.</p></li>
+</ol>
+
+<h2><span class="num">11</span>Proof</h2>
+
+<div class="box">
+  <span class="label">Do this before lesson 5</span>
+  <p>Explain to another person, out loud, in no more than two minutes:</p>
+  <ol>
+    <li>What AWS does, step by step, from "start this task" to "the container answers a request".</li>
+    <li>Which role acts in each step.</li>
+    <li>What happens to a request that arrives while AWS replaces a container.</li>
+  </ol>
+  <p>If you stop in the middle, the step where you stop is the section to read again.</p>
+</div>
+
+<p>Lesson 5 goes back to the front of the system: the load balancer that decides which container answers, the
+certificate, the names, and the firewall at the door.</p>
+
+<nav class="pagenav">
+  <a href="03-network.html"><span class="dir">Previous</span>Lesson 3 — The network</a>
+  <span class="small"><span class="dir">Next</span>Lesson 5 — The front door (in preparation)</span>
+</nav>
+
+<footer class="site">
+  <p>Lesson 4 of 9. Written in ASD-STE100 Simplified Technical English.</p>
+</footer>
+
+</div>
+</body>
+</html>
