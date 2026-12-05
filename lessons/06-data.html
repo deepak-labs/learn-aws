@@ -26,8 +26,8 @@
   <p><b>Can you read the file?</b> Answer yes or no, and give the reason.</p>
 </div>
 
-<p class="lead">After this lesson you can say where each kind of data lives, who can reach it, and what you do
-when somebody deletes something by mistake.</p>
+<p class="lead">After this lesson you can say where each kind of data lives and who can reach it. You also know
+what to do when somebody deletes something by mistake.</p>
 
 <h2><span class="num">1</span>The database</h2>
 
@@ -101,10 +101,10 @@ AWS settings behave like that.</p>
 <p>This system sets <code>apply_immediately = false</code>. A change to the size or the engine version does not
 happen at once. It waits for the weekly maintenance window, in the night.</p>
 
-<p>This has a consequence that confuses people, and the repository has a long comment about it: between your
+<p>This has a consequence that confuses people, and the repository has a long comment about it. Between your
 apply and the window, <b>the database runs with the old size while the files describe the new one</b>. The alarms
-in this system handle that: they watch the size that runs and the size that was asked for, and they use the safer
-of the two thresholds until the change happens.</p>
+in this system handle that. They watch the size that runs and the size that was asked for. Until the change
+happens, they use the safer of the two thresholds.</p>
 
 <h3>The password that nobody knows</h3>
 
@@ -127,7 +127,7 @@ database that is "slow for no reason", look at the credits first.</p>
 
 <h2><span class="num">2</span>Buckets</h2>
 
-<p>S3 holds files. A bucket is one store with one name, and the name is global: no other AWS customer in the world
+<p>S3 holds files. A bucket is one store with one name. The name is global: no other AWS customer in the world
 can use it while you have it. For that reason this system puts the account number at the end of each bucket name.</p>
 
 <h3>The six settings that every bucket needs</h3>
@@ -241,8 +241,8 @@ what could they reach?</i> Here the answer is: not the raw uploads.</p>
 </table>
 </div>
 
-<p>This system uses both, and the choice follows the data: the ordinary buckets use the AWS key, and the two
-buckets that hold people's exported data use their own keys, one for each bucket.</p>
+<p>This system uses both, and the choice follows the data. The ordinary buckets use the AWS key. The two buckets
+that hold people's exported data use their own keys, one key for each bucket.</p>
 
 <div class="box">
   <span class="label">A saving that matters at scale</span>
@@ -285,8 +285,15 @@ The key refuses, and the key is the second lock.</p>
 <p>Secrets Manager holds values that must not be in Git, in an image or in a log. Each secret has versions, so a
 rotation keeps the old value until every reader has the new one.</p>
 
-<p>This system holds the session signing value, the application's database password, the first administrator's
-password, the shared value between the two services, and the keys for outside providers.</p>
+<p>This system holds five kinds of secret:</p>
+
+<ul>
+  <li>the value that signs the sessions;</li>
+  <li>the application's own database password;</li>
+  <li>the first administrator's password;</li>
+  <li>the shared value between the web application and the automation service;</li>
+  <li>the keys for the outside providers.</li>
+</ul>
 
 <h3>The three ways to keep a secret out of the state file</h3>
 
@@ -351,8 +358,8 @@ record. In this system the values also exist in the database, so the loss of the
   </ol>
 </div>
 
-<p>Lesson 7 puts the layers together: how a new version of the application reaches the containers, with the
-database changing first, and with nobody losing their work.</p>
+<p>Lesson 7 puts the layers together. It shows how a new version reaches the containers, with the database
+changing first, and with nobody losing their work.</p>
 
 <nav class="pagenav">
   <a href="05-front-door.html"><span class="dir">Previous</span>Lesson 5 — The front door</a>

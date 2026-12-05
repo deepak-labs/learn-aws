@@ -262,8 +262,8 @@ are not attackers, but one of their computers can be.</p>
   <div class="answer">
     <p>The <b>task role</b> of the web container signs it, because the running code does the signing. (The
     execution role stopped working when the container started.)</p>
-    <p>It needs the S3 permission to write the object, and permission on the <b>KMS key</b> of the raw bucket,
-    because the bucket encrypts with your own key. S3 alone is not enough.</p>
+    <p>It needs the S3 permission to write the object. It also needs permission on the <b>KMS key</b> of the raw
+    bucket, because that bucket encrypts with your own key. S3 alone is not enough.</p>
     <p>The link is valid for one operation, on one object, for a few minutes. It is never stronger than the role
     that signed it: if the role loses the permission, the link stops working. (Lessons 4 and 6.)</p>
   </div>
@@ -274,8 +274,8 @@ are not attackers, but one of their computers can be.</p>
   <div class="answer">
     <p>Because they have different roles, and the permissions differ on purpose. The web container's role permits
     writing to the raw bucket and not reading from it. The worker's role permits reading.</p>
-    <p>The key policy says the same thing a second time: it names the roles that may use the key, so a wider S3
-    permission added later still changes nothing.</p>
+    <p>The key policy says the same thing a second time. It names the roles that may use the key. A wider S3
+    permission, added later, therefore changes nothing.</p>
     <p>The value of this design: a fault in the web application, which is the part that strangers talk to, cannot
     read other people's uploads. (Lessons 1, 4 and 6.)</p>
   </div>

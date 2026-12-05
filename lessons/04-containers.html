@@ -15,8 +15,8 @@
 <header class="masthead">
   <p class="kicker">Lesson 4 of 9 · Compute</p>
   <h1>Containers on ECS Fargate</h1>
-  <p class="sub">Lesson 3 built the network. This lesson puts the application inside it: how AWS starts a
-  container, which permissions the container carries, and how the number of containers follows the load.</p>
+  <p class="sub">Lesson 3 built the network. This lesson puts the application inside it. It explains how AWS
+  starts a container, which permissions the container carries, and how their number follows the load.</p>
 </header>
 
 <div class="box predict">
@@ -237,7 +237,7 @@ give you a deploy that cannot take the system down. Very few teams set all four.
   warning.</li>
 </ul>
 
-<p>This system mixes both with one rule: the <b>first</b> containers always run on regular capacity, and the
+<p>This system mixes both with one rule. The <b>first</b> containers always run on regular capacity. The
 <b>extra</b> ones that scaling adds run mostly on Spot. The service block writes it as a base and a weight.</p>
 
 <p>Therefore the system is cheap when it is busy, and it never loses its last container.</p>
@@ -292,8 +292,8 @@ A wrong decision to remove one costs the users their speed.</figcaption>
   <summary>Requests rise, but the CPU stays at 30 percent. Does the system add a container?</summary>
   <div class="answer">
     <p>Yes, if the requests for each container go above 150 each minute. The second target is there exactly for
-    this case: work that waits (for the database, or for another service) raises the request count without raising
-    the CPU.</p>
+    this case. Work that waits for the database, or for another service, raises the request count. It does not
+    raise the CPU.</p>
     <p>One measurement is never enough. Choose a target for the resource that runs out first.</p>
   </div>
 </details>
@@ -357,7 +357,7 @@ one exists, and it finishes only what it already holds. The deploy waits for it.
   <p>If you stop in the middle, the step where you stop is the section to read again.</p>
 </div>
 
-<p>Lesson 5 goes back to the front of the system: the load balancer that decides which container answers, the
+<p>Lesson 5 goes back to the front of the system. It covers the load balancer that chooses the container, the
 certificate, the names, and the firewall at the door.</p>
 
 <nav class="pagenav">

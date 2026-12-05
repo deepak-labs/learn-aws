@@ -26,8 +26,8 @@
   <p>Then read section 1. Terraform exists to answer exactly those three questions.</p>
 </div>
 
-<p class="lead">After this lesson you can read a Terraform plan, say what each line will build, and explain why
-nobody in this team changes AWS by hand.</p>
+<p class="lead">After this lesson you can read a Terraform plan and say what each line will build. You can also
+explain why nobody in this team changes AWS by hand.</p>
 
 <h2><span class="num">1</span>The problem that Terraform solves</h2>
 
@@ -183,8 +183,8 @@ Read the comment at the top of <code>infra/env.sh</code>.</p>
 </table>
 </div>
 
-<p>A data source is how your code learns something that it did not make: the zones of the region, the identifier
-of the current account, a certificate that another team owns. Both blocks appear in
+<p>A data source is how your code learns something that it did not make. Examples: the zones of the region, the
+identifier of the current account, or a certificate that another team owns. Both blocks appear in
 <code>infra/main/network.tf</code>, in the first twenty lines.</p>
 
 <h2><span class="num">5</span>How to read a plan</h2>
@@ -385,8 +385,8 @@ that the module finds no offender.</p>
     <li>Run <code>infra/preview.sh</code>. It only reads.</li>
     <li>Take ten lines of the output. For each line, write what it builds, in your own words.</li>
     <li>Find the totals line. Say what the "to destroy" number must be on a normal deploy, and why.</li>
-    <li>Answer this without help: "Where is the record of what exists, why is it not on my laptop, and what
-    happens if two people deploy at the same time?"</li>
+    <li>Answer these three questions without help. Where is the record of what exists? Why is it not on my
+    laptop? What happens if two people deploy at the same time?</li>
   </ol>
 </div>
 

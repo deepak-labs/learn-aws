@@ -138,9 +138,9 @@ too noisy or silent.</p>
   <li><b>A description that says what to do.</b> Not "CPU high", but the cause and the next step.</li>
 </ol>
 
-<p>This repository writes that description for every alarm. One of them reads, in effect: <i>"more than N
-connections on the database, about 70 percent of what it allows: lower the pool size or the maximum number of
-containers, or move to a larger size."</i></p>
+<p>This repository writes that description for every alarm. One of them says, in effect: <i>"more than N
+connections on the database. That is about 70 percent of what it allows. Lower the pool size, lower the maximum
+number of containers, or move to a larger size."</i></p>
 
 <p>A person at three o'clock in the morning can act on that sentence. They cannot act on "CPU high". When you
 write an alarm, write the sentence first, and the threshold after it.</p>
@@ -184,8 +184,8 @@ subscription can be an email address, a telephone message, or a program.</p>
 </table>
 </div>
 
-<p>The second kind is worth copying. AWS reports every stopped task with its reason. A rule catches those events
-and sends them to a small program, so a container that fails is visible even if it never wrote a log line.</p>
+<p>The second kind is worth copying. AWS reports every stopped task with its reason. A rule catches those events and sends them to a small
+program. A container that fails is therefore visible, even if it never wrote a log line.</p>
 
 <h2><span class="num">6</span>One small Lambda function</h2>
 
@@ -256,8 +256,8 @@ is not only slow: you can see which piece of work it was.</p>
   </ol>
 </div>
 
-<p>Lesson 9 is the last one: what this system costs, which decisions make it cheap, and one long exercise that
-goes through every layer of the course.</p>
+<p>Lesson 9 is the last one. It covers what this system costs and which decisions make it cheap. It ends with one
+exercise through every layer of the course.</p>
 
 <nav class="pagenav">
   <a href="07-deploy.html"><span class="dir">Previous</span>Lesson 7 — How a new version goes live</a>

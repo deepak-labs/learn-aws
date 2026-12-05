@@ -15,8 +15,9 @@
 <header class="masthead">
   <p class="kicker">Lesson 1 of 9 · Access and identity</p>
   <h1>How AWS lets you in</h1>
-  <p class="sub">Every other lesson needs this one. Before a container can read a file, before a deploy can
-  change a server, AWS must know two things: who asks, and what that person or program may do.</p>
+  <p class="sub">Every other lesson needs this one. Before a container can read a file, AWS must know
+  two things: who asks, and what that person or program may do. The same is true before a deploy changes a
+  server.</p>
 </header>
 
 <div class="box predict">
@@ -172,7 +173,8 @@ when the caller uses HTTPS.</i></p>
 <div class="box">
   <span class="label">In the repository</span>
   <p>Open <code>infra/main/iam.tf</code>. The comment at the top of the file says why the policies are written as
-  plain JSON and not as Terraform blocks: a test can then read the JSON and check exactly what it permits.
+  plain JSON, and not as Terraform blocks. A test can then read the JSON. It checks exactly what the policy
+  permits.
   Infrastructure code that tests its own permissions is rare. Read the file for that reason alone.</p>
 </div>
 
@@ -268,8 +270,8 @@ application.</p>
 
 <div class="box warn">
   <span class="label">Warning</span>
-  <p>An access key is a password that never expires. If it reaches a public repository, a log file, a screenshot or
-  a laptop that a person loses, it works for the finder exactly as it works for you. It keeps working for months,
+  <p>An access key is a password that never expires. It can reach a public repository, a log file, a screenshot or a
+  laptop that a person loses. It then works for the finder exactly as it works for you. It keeps working for months,
   because nothing makes it stop.</p>
   <p>Most large AWS security incidents start with one leaked access key.</p>
 </div>
@@ -369,8 +371,8 @@ before they expire, for as long as the container runs.</p>
   <span class="label">Look at this now</span>
   <p>This system gives every container <b>two</b> roles, and the difference matters:</p>
   <ul>
-    <li>The <b>execution role</b> is what AWS needs to <b>start</b> the container: pull the image, write the logs,
-    read the secrets and put them into the container.</li>
+    <li>The <b>execution role</b> is what AWS needs to <b>start</b> the container. With it, AWS pulls the image,
+    opens the log group, and reads the secrets into the container.</li>
     <li>The <b>task role</b> is what the <b>running code</b> may do: read a bucket, call another service.</li>
   </ul>
   <p>Lesson 4 returns to this. It is the most common mistake in ECS, and the error messages for it are poor.</p>
@@ -523,8 +525,8 @@ repository are written for a reader who is new, and they explain the decision, n
   <p>If you can write it, tick the eight boxes of stage 1 on the course plan, and start lesson 2.</p>
 </div>
 
-<p>Lesson 2 answers the next question: the roles, the network and the database all exist in AWS, but a person must
-create them, and a person must know what exists. That record is Terraform.</p>
+<p>Lesson 2 answers the next question. The roles, the network and the database all exist in AWS. But a person must
+create them, and the team must know what exists. That record is Terraform.</p>
 
 <nav class="pagenav">
   <a href="../index.html"><span class="dir">Back to</span>Course plan</a>

@@ -26,8 +26,8 @@
   <p><b>What must be true about that migration?</b> Write one rule.</p>
 </div>
 
-<p class="lead">After this lesson you can list the steps of a deploy, say what each step protects, and say how to
-go back when a step is wrong.</p>
+<p class="lead">After this lesson you can list the steps of a deploy and say what each step protects. You can
+also say how to go back when a step is wrong.</p>
 
 <h2><span class="num">1</span>The image registry</h2>
 
@@ -127,9 +127,9 @@ for the rule in the next section.</figcaption>
 </table>
 </div>
 
-<p>It is slower, and it is the only way that nobody notices. The same rule applies to a stricter rule on a column:
-this repository adds the new, looser rule first, validates it in a later migration, and removes the old rule
-after that.</p>
+<p>It is slower, and it is the only way that nobody notices. The same idea applies to a stricter rule on a column.
+This repository adds the looser rule first. A later migration validates it. Only after that, another
+migration removes the old rule.</p>
 
 <details class="check">
   <summary>Why does the migration run with the NEW image, and not the old one?</summary>
@@ -179,8 +179,8 @@ that time, because a newer container already exists and receives it.</p>
 
 <h2><span class="num">6</span>A copy of the whole system, for one branch</h2>
 
-<p>A preview environment is a complete copy of the system for one branch: its own web application, its own
-automation service, its own empty database, on its own address.</p>
+<p>A preview environment is a complete copy of the system for one branch. It has its own web application, its
+own automation service and its own empty database, on its own address.</p>
 
 <p>It is possible because of lesson 2. The whole system is a description, so a second copy is a second set of
 values and a second state file. Nothing is made by hand, so nothing is forgotten.</p>

@@ -15,8 +15,8 @@
 <header class="masthead">
   <p class="kicker">Lesson 5 of 9 · The edge</p>
   <h1>The front door</h1>
-  <p class="sub">Lesson 4 put containers in the network. Now a request from a real person must find one of them,
-  over HTTPS, on a name that people can type, and without the bad traffic.</p>
+  <p class="sub">Lesson 4 put containers in the network. Now a request from a real person must find one of them. It must
+  arrive over HTTPS, on a name that people can type, and without the bad traffic.</p>
 </header>
 
 <div class="box predict">
@@ -147,8 +147,8 @@ quickly.</p>
   <summary>Why is the time to leave longer than the time to join?</summary>
   <div class="answer">
     <p>Because the two mistakes cost different amounts.</p>
-    <p>If you remove a container too early, you throw away a container that only had one slow moment, and the
-    people on it lose their request. If you remove it too late, a few requests fail for 25 seconds.</p>
+    <p>If you remove a container too early, you throw away a container that only had one slow moment. The people
+    on it also lose their request. If you remove it too late, a few requests fail for 25 seconds.</p>
     <p>The deregistration delay is separate and it protects an answer that is already in progress. The container
     takes no new request, and it keeps the ones that it holds. A file upload is the usual reason.</p>
   </div>
@@ -164,7 +164,7 @@ network. The path from the person to the container never touches the public inte
 
 <p>The gain is large and it costs nothing: there is no second address that somebody can find and use to go around
 the firewall. The usual mistake in this design is a public load balancer that still accepts traffic from anybody
-who knows its name, which makes the firewall at the front useless.</p>
+who knows its name. The firewall at the front then protects nothing.</p>
 
 <h2><span class="num">4</span>CloudFront with no cache</h2>
 
@@ -195,8 +195,8 @@ who knows its name, which makes the firewall at the front useless.</p>
 
 <h3>A viewer function</h3>
 
-<p>CloudFront can run a very small program on each request, at the edge. This system uses one for a single job:
-when the team moves to the new domain, visits to the old address are sent to the new one. Requests to the
+<p>CloudFront can run a very small program on each request, at the edge. This system uses one for a single job. When the team moves to
+the new domain, it sends visits from the old address to the new one. Requests to the
 programmatic interface are never sent, so other programs keep working.</p>
 
 <h2><span class="num">5</span>Certificates and names</h2>
@@ -248,7 +248,7 @@ by itself. Two rules decide everything:</p>
 This is how you change a public address for users who are working now.</figcaption>
 </figure>
 
-<p>The design in <code>infra/main/domain.tf</code> adds a third stage: when everybody uses the new name, one
+<p>The design in <code>infra/main/domain.tf</code> adds a third stage. When everybody uses the new name, one
 switch sends page visits from the old address to the new one. Programmatic callers are never redirected, because
 they change on their own time.</p>
 
