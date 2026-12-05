@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 3 — The network: your own building inside AWS</title>
+<meta name="description" content="VPC, address ranges, subnets, route tables, gateways, endpoints and security groups, in Simplified Technical English.">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="breadcrumb"><a href="../index.html">Course plan</a> / Lesson 3</p>
+
+<header class="masthead">
+  <p class="kicker">Lesson 3 of 9 · The network</p>
+  <h1>The network: your own building inside AWS</h1>
+  <p class="sub">This is the layer that new engineers find hardest. It is also the layer that explains the most.
+  When you know the network, half of the other AWS errors become obvious.</p>
+</header>
+
+<div class="box predict">
+  <span class="label">Answer this before you read</span>
+  <p>The web containers of this system sit in a subnet that AWS calls <b>public</b>. Each container has a public
+  address on the internet.</p>
+  <p>Can a person on the internet open a connection to a container? Answer yes or no, and give your reason.</p>
+  <p>Section 6 gives the answer. Most people answer it wrongly the first time.</p>
+</div>
+
+<p class="lead">After this lesson you can draw this system's network on paper, with every door, and say what each
+door opens for.</p>
+
+<h2><span class="num">1</span>The whole network in one picture</h2>
+
+<p>Look at this picture now. Come back to it after each section.</p>
+
+<figure>
+<svg viewBox="0 0 720 420" role="img" aria-label="Diagram: the VPC with two zones. Each zone has a public subnet with containers and a private subnet with the load balancer. The database is in one private subnet. An internet gateway sits on the edge. Two route tables are shown at the bottom.">
+  <defs>
+    <marker id="c1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#000"/>
+    </marker>
+  </defs>
+
+  <text x="360" y="14" font-size="12" text-anchor="middle" fill="#555">the internet</text>
+  <line x1="360" y1="20" x2="360" y2="40" stroke="#000" stroke-width="1.2" marker-end="url(#c1)"/>
+
+  <!-- VPC -->
+  <rect x="10" y="42" width="700" height="306" fill="#fff" stroke="#000" stroke-width="1.8"/>
+  <rect x="296" y="30" width="128" height="24" fill="#fff" stroke="#000" stroke-width="1.2"/>
+  <text x="360" y="46" font-size="11" text-anchor="middle">internet gateway</text>
+  <text x="22" y="72" font-size="12.5" font-weight="650">The portal network (VPC) — address range 10.97.0.0/16</text>
+
+  <!-- zone A -->
+  <text x="34" y="94" font-size="11.5" font-weight="650">Zone A</text>
+  <rect x="26" y="100" width="328" height="92" fill="#f6f6f6" stroke="#000" stroke-width="1"/>
+  <text x="38" y="117" font-size="10.5" class="mono" fill="#555">PUBLIC SUBNET 10.97.0.0/24</text>
+  <rect x="38" y="124" width="150" height="56" fill="#fff" stroke="#000" stroke-width="1.4"/>
+  <text x="113" y="147" font-size="11.5" text-anchor="middle">web containers</text>
+  <text x="113" y="163" font-size="10" text-anchor="middle" fill="#555">can call out, not be called</text>
+  <rect x="196" y="124" width="148" height="56" fill="#fff" stroke="#000" stroke-width="1"/>
+  <text x="270" y="147" font-size="11.5" text-anchor="middle">automation</text>
+  <text x="270" y="163" font-size="11.5" text-anchor="middle">service</text>
+
+  <rect x="26" y="200" width="328" height="92" fill="#fff" stroke="#000" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="38" y="217" font-size="10.5" class="mono" fill="#555">PRIVATE SUBNET 10.97.10.0/24</text>
+  <rect x="38" y="224" width="150" height="56" fill="#f6f6f6" stroke="#000" stroke-width="1"/>
+  <text x="113" y="247" font-size="11.5" text-anchor="middle">load balancer</text>
+  <text x="113" y="263" font-size="10" text-anchor="middle" fill="#555">one node here</text>
+  <rect x="196" y="224" width="148" height="56" fill="#f6f6f6" stroke="#000" stroke-width="1.4"/>
+  <text x="270" y="247" font-size="11.5" text-anchor="middle">database</text>
+  <text x="270" y="263" font-size="10" text-anchor="middle" fill="#555">no way to the internet</text>
+
+  <!-- zone B -->
+  <text x="374" y="94" font-size="11.5" font-weight="650">Zone B</text>
+  <rect x="366" y="100" width="328" height="92" fill="#f6f6f6" stroke="#000" stroke-width="1"/>
+  <text x="378" y="117" font-size="10.5" class="mono" fill="#555">PUBLIC SUBNET 10.97.1.0/24</text>
+  <rect x="378" y="124" width="150" height="56" fill="#fff" stroke="#000" stroke-width="1.4"/>
+  <text x="453" y="147" font-size="11.5" text-anchor="middle">web containers</text>
+  <text x="453" y="163" font-size="10" text-anchor="middle" fill="#555">the same again</text>
+  <rect x="536" y="124" width="148" height="56" fill="#fff" stroke="#000" stroke-width="1"/>
+  <text x="610" y="147" font-size="11.5" text-anchor="middle">automation</text>
+  <text x="610" y="163" font-size="11.5" text-anchor="middle">service</text>
+
+  <rect x="366" y="200" width="328" height="92" fill="#fff" stroke="#000" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="378" y="217" font-size="10.5" class="mono" fill="#555">PRIVATE SUBNET 10.97.11.0/24</text>
+  <rect x="378" y="224" width="150" height="56" fill="#f6f6f6" stroke="#000" stroke-width="1"/>
+  <text x="453" y="247" font-size="11.5" text-anchor="middle">load balancer</text>
+  <text x="453" y="263" font-size="10" text-anchor="middle" fill="#555">one node here</text>
+  <rect x="536" y="224" width="148" height="56" fill="#fff" stroke="#fff" stroke-width="1"/>
+  <text x="610" y="250" font-size="10.5" text-anchor="middle" fill="#6b6b6b">room for the database</text>
+  <text x="610" y="265" font-size="10.5" text-anchor="middle" fill="#6b6b6b">to move here</text>
+
+  <line x1="360" y1="54" x2="360" y2="100" stroke="#000" stroke-width="1" stroke-dasharray="3 3"/>
+
+  <!-- route tables -->
+  <rect x="10" y="360" width="344" height="56" fill="#fff" stroke="#000" stroke-width="1.4"/>
+  <text x="22" y="378" font-size="11.5" font-weight="650">Route table of the public subnets</text>
+  <text x="22" y="394" font-size="10.5" class="mono">10.97.0.0/16 → local</text>
+  <text x="22" y="409" font-size="10.5" class="mono">0.0.0.0/0    → the internet gateway</text>
+
+  <rect x="366" y="360" width="344" height="56" fill="#f6f6f6" stroke="#000" stroke-width="1.4"/>
+  <text x="378" y="378" font-size="11.5" font-weight="650">Route table of the private subnets</text>
+  <text x="378" y="394" font-size="10.5" class="mono">10.97.0.0/16 → local</text>
+  <text x="378" y="409" font-size="10.5" fill="#555">nothing else — no way in, no way out</text>
+</svg>
+<figcaption><b>The whole network.</b> The only difference between a public subnet and a private subnet is the
+route table at the bottom of the picture. There is no other difference.</figcaption>
+</figure>
+
+<h2><span class="num">2</span>The VPC and its address range</h2>
+
+<p>A VPC is your own private network inside AWS. Nothing from another customer enters it. Nothing from another
+application of your company enters it, unless you permit it.</p>
+
+<p>A VPC has one address range, and you choose it when you make the VPC. This system uses
+<code>10.97.0.0/16</code>.</p>
+
+<h3>How to read /16 and /24</h3>
+
+<p>An address has 32 bits. The number after the slash says how many bits are fixed. The remaining bits are free
+for machines.</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Written</th><th>Fixed bits</th><th>Addresses</th><th>Use it for</th></tr></thead>
+  <tbody>
+    <tr><td><code>10.97.0.0/16</code></td><td>16</td><td>65,536</td><td>a whole VPC</td></tr>
+    <tr><td><code>10.97.0.0/24</code></td><td>24</td><td>256, and 251 are usable</td><td>one subnet</td></tr>
+    <tr><td><code>10.97.0.5/32</code></td><td>32</td><td>1</td><td>one machine</td></tr>
+    <tr><td><code>0.0.0.0/0</code></td><td>0</td><td>all of them</td><td>"anywhere", in a route or a rule</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>A smaller number after the slash means a larger range. This is the part that feels wrong at first. Remember
+one sentence: <b>the number counts the fixed bits, not the free ones</b>.</p>
+
+<p>AWS keeps five addresses in every subnet for itself. A <code>/24</code> therefore gives 251 usable addresses,
+not 256.</p>
+
+<figure>
+<svg viewBox="0 0 720 150" role="img" aria-label="Diagram: the VPC range cut into small subnet ranges, with most of the range unused.">
+  <text x="16" y="22" font-size="12">One VPC range, cut into subnet ranges (the picture is not to scale):</text>
+  <rect x="16" y="34" width="688" height="46" fill="#fff" stroke="#000" stroke-width="1.4"/>
+  <g font-size="10" class="mono">
+    <rect x="16" y="34" width="86" height="46" fill="#f6f6f6" stroke="#000" stroke-width="1"/>
+    <text x="59" y="55" text-anchor="middle">10.97.0.0</text><text x="59" y="68" text-anchor="middle">/24</text>
+    <rect x="102" y="34" width="86" height="46" fill="#f6f6f6" stroke="#000" stroke-width="1"/>
+    <text x="145" y="55" text-anchor="middle">10.97.1.0</text><text x="145" y="68" text-anchor="middle">/24</text>
+    <rect x="188" y="34" width="86" height="46" fill="#fff" stroke="#000" stroke-width="1"/>
+    <text x="231" y="55" text-anchor="middle">10.97.10.0</text><text x="231" y="68" text-anchor="middle">/24</text>
+    <rect x="274" y="34" width="86" height="46" fill="#fff" stroke="#000" stroke-width="1"/>
+    <text x="317" y="55" text-anchor="middle">10.97.11.0</text><text x="317" y="68" text-anchor="middle">/24</text>
+  </g>
+  <text x="532" y="60" font-size="11.5" text-anchor="middle" fill="#555">252 more /24 ranges, not used yet</text>
+  <text x="16" y="100" font-size="11">Grey = public subnets. White = private subnets. Each subnet lives in exactly one zone.</text>
+  <text x="16" y="122" font-size="11">Leave room. You cannot make the VPC range larger later without work, and ranges must not overlap</text>
+  <text x="16" y="138" font-size="11">with any other network that you may later join to this one.</text>
+</svg>
+<figcaption><b>Plan the ranges before the first deploy.</b> This system uses four small ranges out of 256, so it
+has room for the sandbox subnets that lessons 4 and 9 mention.</figcaption>
+</figure>
+
+<h2><span class="num">3</span>Subnets</h2>
+
+<p>A subnet is a part of the VPC range, and it lives in exactly <b>one zone</b>. That rule has one consequence
+that you must remember: to survive the loss of a zone, you need two subnets.</p>
+
+<p>This system makes four: a public subnet and a private subnet in each of the two zones.</p>
+
+<div class="box">
+  <span class="label">The definition that matters</span>
+  <p>A subnet is <b>public</b> when its route table sends unknown addresses to an internet gateway.
+  A subnet is <b>private</b> when its route table does not.</p>
+  <p>The words "public" and "private" are not settings in AWS. They describe the route table. Nothing else.</p>
+</div>
+
+<h2><span class="num">4</span>Route tables</h2>
+
+<p>A route table is a short list. Each line says: "to reach this range of addresses, go this way". Every subnet
+uses exactly one route table.</p>
+
+<p>The public route table of this system has two lines:</p>
+
+<pre><code>10.97.0.0/16  →  local                 (stay inside the VPC)
+0.0.0.0/0     →  the internet gateway  (everything else goes out)</code></pre>
+
+<p>The private route table has one line: the <code>local</code> line. AWS adds it and you cannot remove it.
+With only that line, nothing can leave the subnet, and nothing can enter it from outside the VPC.
+That is why the database is safe there.</p>
+
+<div class="box warn">
+  <span class="label">An AWS rule that costs a day</span>
+  <p>A route table that declares any route in its Terraform block <b>owns the whole list of routes</b>.
+  If another process adds a route to that table, the next apply deletes it.</p>
+  <p>This system meets that rule when it joins another network. The extra route is written <b>inside</b> the route
+  table block, as a conditional block, and not as a separate resource. The comment that explains this is in
+  <code>infra/main/network.tf</code>. Read it before you ever add a route.</p>
+</div>
+
+<h2><span class="num">5</span>Gateways: the ways out</h2>
+
+<p>There are three ways out of a VPC, and they cost different amounts.</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Way out</th><th>It permits</th><th>Cost</th><th>In this system</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><b>Internet gateway</b></td>
+      <td>Traffic out, and traffic in to a machine that has a public address.</td>
+      <td>Free.</td>
+      <td>Yes, one.</td>
+    </tr>
+    <tr>
+      <td><b>NAT gateway</b></td>
+      <td>Traffic out from a private subnet. Nothing can come in.</td>
+      <td>About 35 US dollars each month, plus a charge for each gigabyte.</td>
+      <td><b>No. None.</b></td>
+    </tr>
+    <tr>
+      <td><b>VPC endpoint</b></td>
+      <td>Traffic to one AWS service, inside the AWS network, with no internet.</td>
+      <td>The gateway kind is free. The interface kind costs about 7 dollars each month.</td>
+      <td>Yes: one free endpoint for S3, and interface endpoints for the sandbox subnets.</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<h3>Why this system has no NAT gateway</h3>
+
+<p>The usual design puts the containers in a private subnet and adds a NAT gateway, so that they can call out.
+That design costs about 35 dollars each month for each zone, and this system has two zones.</p>
+
+<p>This system chooses another way. The containers sit in a public subnet and they get a public address, for
+<b>outbound calls only</b>. The protection does not come from the subnet. It comes from the security group, which
+accepts no connection except from the load balancer.</p>
+
+<p>The decision is written in the first six lines of <code>infra/main/network.tf</code>, with the saving.</p>
+
+<details class="check">
+  <summary>Name the cost of this decision. What does the team give up?</summary>
+  <div class="answer">
+    <p>Two things.</p>
+    <ol>
+      <li><b>One mistake is enough.</b> With a NAT gateway, a container in a private subnet is unreachable even
+      when somebody opens the wrong port, because no route to it exists. Here, the security group is the only
+      protection. A wrong rule exposes the container directly.</li>
+      <li><b>The outbound address changes.</b> Each container has its own public address, and a new container gets
+      a new one. If a partner asks you for a fixed address to permit, you cannot give one. A NAT gateway would
+      give you one fixed address.</li>
+    </ol>
+    <p>The team accepts both, because the security group rules are small, reviewed, and tested. This is a real
+    trade-off, not a free saving. Say it out loud like that when somebody asks you about it.</p>
+  </div>
+</details>
+
+<h3>VPC endpoints</h3>
+
+<p>An endpoint is a private door to one AWS service. The traffic never goes to the internet.</p>
+
+<ul>
+  <li>The <b>gateway</b> kind works for S3 only. It is a route in the route table. It costs nothing, and it makes
+  file transfer faster. This system has one, and both route tables use it.</li>
+  <li>The <b>interface</b> kind puts a network card for the service inside your subnet. It costs money for each
+  hour. This system uses them only where it must: in the sandbox subnets.</li>
+</ul>
+
+<p>The sandbox subnets are the clearest example in the whole repository. They run code that nobody trusts. Their
+route table has <b>no way out at all</b>: no internet gateway, no NAT gateway. But a container must still pull its
+image and write its logs. The interface endpoints give it those two things, and nothing else. Read the header
+comment of <code>infra/main/trajectories.tf</code>.</p>
+
+<h2><span class="num">6</span>Security groups: the doors</h2>
+
+<p>Now the answer to the question at the top of the lesson.</p>
+
+<div class="box">
+  <span class="label">The answer</span>
+  <p><b>No.</b> A person on the internet cannot open a connection to a web container.</p>
+  <p>The container has a public address, and the subnet has a route to the internet gateway. Both facts are true.
+  But the security group of the container permits one inbound connection only: port 3000, from the load balancer's
+  security group. Every other connection stops at the door.</p>
+  <p>A public address lets the container <b>call out</b>. It does not let anybody <b>call in</b>.</p>
+</div>
+
+<p>A security group is a firewall that belongs to a resource, not to a subnet. It has four properties that you
+must know:</p>
+
+<ol>
+  <li><b>It only permits.</b> A security group has no deny rule. If no rule matches, the connection stops.</li>
+  <li><b>It is stateful.</b> You permit the connection in one direction. The reply comes back without a rule.
+  This is why you see only one rule for each path.</li>
+  <li><b>It can name another group.</b> A rule can say "from the group <code>alb</code>" instead of an address.
+  The rule then stays correct when containers start, stop and change address.</li>
+  <li><b>Many resources can share one group.</b> The group is the role, not the machine.</li>
+</ol>
+
+<figure>
+<svg viewBox="0 0 720 380" role="img" aria-label="Diagram: a chain of doors from the internet to the database, with the rule on each step.">
+  <defs>
+    <marker id="c2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#000"/>
+    </marker>
+  </defs>
+  <g font-size="12.5">
+    <rect x="30" y="8" width="380" height="44" fill="#fff" stroke="#000" stroke-width="1"/>
+    <text x="220" y="35" text-anchor="middle">The internet</text>
+    <line x1="220" y1="52" x2="220" y2="78" stroke="#000" stroke-width="1.2" marker-end="url(#c2)"/>
+    <text x="426" y="70" font-size="11">HTTPS, port 443</text>
+
+    <rect x="30" y="80" width="380" height="44" fill="#f6f6f6" stroke="#000" stroke-width="1"/>
+    <text x="220" y="107" text-anchor="middle">CloudFront and the firewall</text>
+    <line x1="220" y1="124" x2="220" y2="150" stroke="#000" stroke-width="1.2" marker-end="url(#c2)"/>
+    <text x="426" y="136" font-size="11">port 80, and only from the list of</text>
+    <text x="426" y="150" font-size="11">addresses that CloudFront uses</text>
+
+    <rect x="30" y="152" width="380" height="44" fill="#fff" stroke="#000" stroke-width="1.6"/>
+    <text x="220" y="173" text-anchor="middle" font-weight="650">Load balancer</text>
+    <text x="220" y="189" font-size="10.5" text-anchor="middle" fill="#555">security group: alb</text>
+    <line x1="220" y1="196" x2="220" y2="222" stroke="#000" stroke-width="1.2" marker-end="url(#c2)"/>
+    <text x="426" y="208" font-size="11">port 3000 — the rule names the</text>
+    <text x="426" y="222" font-size="11">group "app", not an address</text>
+
+    <rect x="30" y="224" width="380" height="44" fill="#fff" stroke="#000" stroke-width="1.6"/>
+    <text x="220" y="245" text-anchor="middle" font-weight="650">Web containers</text>
+    <text x="220" y="261" font-size="10.5" text-anchor="middle" fill="#555">security group: app</text>
+    <line x1="220" y1="268" x2="220" y2="294" stroke="#000" stroke-width="1.2" marker-end="url(#c2)"/>
+    <text x="426" y="280" font-size="11">port 5432 — the rule names the</text>
+    <text x="426" y="294" font-size="11">group "db"</text>
+
+    <rect x="30" y="296" width="380" height="44" fill="#f6f6f6" stroke="#000" stroke-width="1.6"/>
+    <text x="220" y="317" text-anchor="middle" font-weight="650">Database</text>
+    <text x="220" y="333" font-size="10.5" text-anchor="middle" fill="#555">security group: db</text>
+  </g>
+  <line x1="30" y1="356" x2="690" y2="356" stroke="#d8d8d8"/>
+  <text x="30" y="374" font-size="11" fill="#555">Each door opens for exactly one caller. No door opens for an address range that a person wrote by hand.</text>
+</svg>
+<figcaption><b>The chain of doors.</b> Read it from the top. Every step names the group before it, so the chain
+stays correct when AWS replaces a container. Source: <code>infra/main/security.tf</code>.</figcaption>
+</figure>
+
+<p>The web containers have one more outbound rule: port 443 to anywhere. They need it to reach AWS services, for
+example the image registry and the secret store. The rule has a description that names them, and the description
+is how the next engineer learns why the rule exists.</p>
+
+<details class="check">
+  <summary>A rule says "from 10.97.0.0/16". Another rule says "from the group app". Both work today. Which is better, and why?</summary>
+  <div class="answer">
+    <p>The group is better, for two reasons.</p>
+    <ol>
+      <li><b>It is narrower.</b> The address range permits every machine in the VPC, including a future one that
+      nobody checked. The group permits only the resources that carry that group.</li>
+      <li><b>It explains itself.</b> A reader sees the purpose, not a number. Six months later, nobody can say
+      what <code>10.97.0.0/16</code> was supposed to mean.</li>
+    </ol>
+    <p>Use an address range only for things outside AWS that have a fixed address.</p>
+  </div>
+</details>
+
+<h3>Security group and network ACL</h3>
+
+<p>AWS has a second firewall, the network ACL, which belongs to a subnet. You will read about it. This system
+does not use it, and most systems do not.</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th></th><th>Security group</th><th>Network ACL</th></tr></thead>
+  <tbody>
+    <tr><td>Belongs to</td><td>a resource</td><td>a subnet</td></tr>
+    <tr><td>Rules</td><td>permit only</td><td>permit and deny</td></tr>
+    <tr><td>Replies</td><td>automatic (stateful)</td><td>need their own rule (stateless)</td></tr>
+    <tr><td>Can name a group</td><td>yes</td><td>no, addresses only</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>Use security groups. Add a network ACL only when you must deny one address range for the whole subnet.</p>
+
+<h2><span class="num">7</span>Two more pieces</h2>
+
+<h3>Private names for containers</h3>
+
+<p>The web containers call the automation service. They cannot use an address, because the address changes every
+time AWS starts a new container.</p>
+
+<p>Service discovery solves it. AWS runs a private DNS zone inside the VPC, and each service registers a name in
+it. The web container then calls a fixed private name on a fixed port. The name works only inside the VPC.</p>
+
+<h3>Joining another network</h3>
+
+<p>Sometimes a system must reach a database that lives in another VPC, often in another account. A peering
+connection joins the two networks privately.</p>
+
+<p>It needs <b>three</b> things, and people forget the third:</p>
+
+<ol>
+  <li>The peering connection itself, which both sides must accept.</li>
+  <li>A route on your side, which sends the other range down the connection.</li>
+  <li>A route on <b>their</b> side, which sends your range back, and a rule on their firewall.</li>
+</ol>
+
+<p>A peering connection with only your half looks correct and carries nothing. In this repository, the other half
+lives in another repository, and the comment says so. Look for the peering file in <code>infra/main/</code>.</p>
+
+<h2><span class="num">8</span>Mistakes that cost hours</h2>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>What you see</th><th>The usual cause</th></tr></thead>
+  <tbody>
+    <tr><td>The connection waits, and then times out</td><td>A security group. A refused connection fails at once; a blocked one waits.</td></tr>
+    <tr><td>"Connection refused", at once</td><td>The network is fine. Nothing listens on that port.</td></tr>
+    <tr><td>A container cannot pull its image</td><td>Its subnet has no way out, and no interface endpoint for the registry.</td></tr>
+    <tr><td>It works in one zone and fails in the other</td><td>You made the subnet in one zone only, or one route table association is missing.</td></tr>
+    <tr><td>A new database is unreachable</td><td>Its subnet group lists the wrong subnets, or the firewall has no rule from the application group.</td></tr>
+    <tr><td>Two networks cannot talk after peering</td><td>Only one side has the route. Check the other account.</td></tr>
+    <tr><td>A route disappears after a deploy</td><td>Terraform owns the whole route table. Somebody added the route outside Terraform.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2><span class="num">9</span>What to read in the repository</h2>
+
+<ol>
+  <li><p class="repo-ref">infra/main/network.tf</p><p>Read the whole file. It is 92 lines. The header comment states the design and the saving in six lines.</p></li>
+  <li><p class="repo-ref">infra/main/security.tf</p><p>Read the whole file. Follow the chain: load balancer, application, database. Notice that no rule contains an address range, except the one outbound rule to AWS services.</p></li>
+  <li><p class="repo-ref">infra/main/trajectories.tf</p><p>The header comment only. It describes a subnet with no way out, and why the endpoints exist.</p></li>
+</ol>
+
+<h2><span class="num">10</span>Proof</h2>
+
+<div class="box">
+  <span class="label">Do this before lesson 4</span>
+  <p>Take a sheet of paper. Draw, with no help and without this page:</p>
+  <ol>
+    <li>The VPC, the two zones, and the four subnets, each with its range.</li>
+    <li>The internet gateway, and the two route tables with their lines.</li>
+    <li>The three security groups, and an arrow for each rule, with the port on it.</li>
+  </ol>
+  <p>Then answer out loud: "Why can nobody on the internet reach a web container, even though the container has a
+  public address?"</p>
+  <p>Compare your drawing with the first picture of this lesson. Each difference is a thing to read again.</p>
+</div>
+
+<p>Lesson 4 puts the containers inside this network: how AWS starts them, which permissions they carry, and how
+their number changes with the load.</p>
+
+<nav class="pagenav">
+  <a href="02-terraform.html"><span class="dir">Previous</span>Lesson 2 — Terraform</a>
+  <span class="small"><span class="dir">Next</span>Lesson 4 — Containers on ECS Fargate (in preparation)</span>
+</nav>
+
+<footer class="site">
+  <p>Lesson 3 of 9. Written in ASD-STE100 Simplified Technical English.</p>
+</footer>
+
+</div>
+</body>
+</html>
