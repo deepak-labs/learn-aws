@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 2 — Terraform: the written record of the system</title>
+<meta name="description" content="State, plan and apply, resources and data sources, loops, switches, modules and tests, in Simplified Technical English.">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="breadcrumb"><a href="../index.html">Course plan</a> / Lesson 2</p>
+
+<header class="masthead">
+  <p class="kicker">Lesson 2 of 9 · Infrastructure as code</p>
+  <h1>Terraform: the written record of the system</h1>
+  <p class="sub">Lesson 1 explained how AWS decides who may act. This lesson explains how the resources come to
+  exist, and how the team knows what exists. Terraform is not AWS. It is the tool that writes AWS down.</p>
+</header>
+
+<div class="box predict">
+  <span class="label">Answer this before you read</span>
+  <p>A person makes a database by hand, in the AWS console. Six months later that person leaves the company.</p>
+  <p>Name three things that the team now does not know about that database.</p>
+  <p>Then read section 1. Terraform exists to answer exactly those three questions.</p>
+</div>
+
+<p class="lead">After this lesson you can read a Terraform plan, say what each line will build, and explain why
+nobody in this team changes AWS by hand.</p>
+
+<h2><span class="num">1</span>The problem that Terraform solves</h2>
+
+<p>You can make every resource by hand, with the AWS console and a mouse. It works. It fails later, for four
+reasons:</p>
+
+<ul>
+  <li><b>No record.</b> Nobody can say what exists, or why.</li>
+  <li><b>No repeat.</b> You cannot build the same system a second time for a test.</li>
+  <li><b>No review.</b> A colleague cannot read the change before it happens.</li>
+  <li><b>No history.</b> When the system breaks, you cannot see what changed yesterday.</li>
+</ul>
+
+<p>Terraform removes all four problems with one idea: <b>you describe the system that you want, in files, and the
+tool makes AWS match the files</b>. The files live in Git, so the record, the repeat, the review and the history
+come for free.</p>
+
+<h2><span class="num">2</span>The three pictures of your system</h2>
+
+<p>This is the central idea of the lesson. At any moment there are three separate pictures of your system, and
+they can disagree.</p>
+
+<figure>
+<svg viewBox="0 0 720 250" role="img" aria-label="Diagram: three pictures of the system, the files, the state and AWS itself. Plan compares all three and prints the difference. Apply changes AWS and writes new state.">
+  <defs>
+    <marker id="b1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#000"/>
+    </marker>
+  </defs>
+
+  <rect x="14" y="18" width="210" height="92" fill="#fff" stroke="#000" stroke-width="1.6"/>
+  <text x="119" y="42" font-size="13" text-anchor="middle" font-weight="650">Your files</text>
+  <text x="119" y="62" font-size="11" text-anchor="middle" fill="#555">the *.tf files in Git</text>
+  <text x="119" y="82" font-size="11.5" text-anchor="middle">what you WANT</text>
+  <text x="119" y="100" font-size="10.5" text-anchor="middle" fill="#555">a person writes it</text>
+
+  <rect x="255" y="18" width="210" height="92" fill="#f6f6f6" stroke="#000" stroke-width="1.6"/>
+  <text x="360" y="42" font-size="13" text-anchor="middle" font-weight="650">The state file</text>
+  <text x="360" y="62" font-size="11" text-anchor="middle" fill="#555">one JSON file in a bucket</text>
+  <text x="360" y="82" font-size="11.5" text-anchor="middle">what Terraform MADE</text>
+  <text x="360" y="100" font-size="10.5" text-anchor="middle" fill="#555">the tool writes it</text>
+
+  <rect x="496" y="18" width="210" height="92" fill="#fff" stroke="#000" stroke-width="1.6"/>
+  <text x="601" y="42" font-size="13" text-anchor="middle" font-weight="650">AWS</text>
+  <text x="601" y="62" font-size="11" text-anchor="middle" fill="#555">the real resources</text>
+  <text x="601" y="82" font-size="11.5" text-anchor="middle">what EXISTS now</text>
+  <text x="601" y="100" font-size="10.5" text-anchor="middle" fill="#555">anything can change it</text>
+
+  <line x1="228" y1="64" x2="251" y2="64" stroke="#000" stroke-width="1.2" marker-start="url(#b1)" marker-end="url(#b1)"/>
+  <line x1="469" y1="64" x2="492" y2="64" stroke="#000" stroke-width="1.2" marker-start="url(#b1)" marker-end="url(#b1)"/>
+
+  <rect x="14" y="136" width="692" height="46" fill="#fff" stroke="#000" stroke-width="1.2"/>
+  <text x="30" y="155" font-size="12.5"><tspan font-weight="650" class="mono">terraform plan</tspan>  reads all three pictures and prints the difference.</text>
+  <text x="30" y="173" font-size="11.5" fill="#555">It changes nothing. It is always safe to run. Run it as often as you want.</text>
+
+  <rect x="14" y="192" width="692" height="46" fill="#f6f6f6" stroke="#000" stroke-width="1.6"/>
+  <text x="30" y="211" font-size="12.5"><tspan font-weight="650" class="mono">terraform apply</tspan>  changes AWS, and then writes the new state.</text>
+  <text x="30" y="229" font-size="11.5" fill="#555">It shows the same difference first, and it waits for you to type "yes".</text>
+</svg>
+<figcaption><b>Three pictures, two comparisons.</b> Most Terraform confusion is one of the three pictures that you
+forgot about. The state file is the one that people forget.</figcaption>
+</figure>
+
+<p>When somebody changes AWS by hand, picture three moves and the other two do not. Terraform calls this
+difference <b>drift</b>. The next plan shows it, and the next apply removes it: Terraform puts the resource back
+to the state that the files describe.</p>
+
+<details class="check">
+  <summary>Somebody increases the database size by hand, in the console. What happens at the next deploy?</summary>
+  <div class="answer">
+    <p>The plan shows a change: it will put the size back to the value in the files. The person's change
+    disappears.</p>
+    <p>This is correct behaviour, not a fault. The files are the truth. If the larger size is right, you change the
+    variable in the files, and then the change survives.</p>
+    <p>There is one exception that you will meet in this repository: <code>ignore_changes</code>. It tells
+    Terraform to leave one field alone. The number of running containers uses it, because the automatic scaler
+    owns that number between deploys. Look at the end of <code>infra/main/containers.tf</code>.</p>
+  </div>
+</details>
+
+<h2><span class="num">3</span>The state file</h2>
+
+<p>The state file is a JSON file. For each resource that Terraform made, it holds the real AWS identifier and the
+values of every field.</p>
+
+<p>Terraform needs it for one reason: AWS cannot tell Terraform which resources are "its" resources. The state is
+the list.</p>
+
+<h3>Where it lives, and why</h3>
+
+<p>The state file does not live on your laptop. It lives in an S3 bucket:</p>
+
+<ul>
+  <li>A laptop can break. The record must survive it.</li>
+  <li>Two people must deploy from two computers, and they must share one record.</li>
+  <li>Two deploys at the same time would both change AWS, and the result would be wrong. The bucket also holds a
+  lock, so the second deploy waits.</li>
+</ul>
+
+<p>In this repository, one small Terraform project makes that bucket, before everything else. It is in
+<code>infra/bootstrap/</code>, and the main project points at the bucket with <code>infra/backend.hcl</code>.</p>
+
+<div class="box warn">
+  <span class="label">Rules for the state file</span>
+  <ul>
+    <li><b>Never edit it by hand.</b> Terraform has commands for every repair that you need.</li>
+    <li><b>Treat it as a secret.</b> It can hold values that resources return, and some of those are sensitive.</li>
+    <li><b>Keep versions on the bucket.</b> A bad apply can then be undone.</li>
+    <li><b>One state for each environment.</b> The test system and the live system must never share a state file.</li>
+  </ul>
+</div>
+
+<p>This repository obeys the last rule strictly. The live account has its own state file, its own settings file
+and its own Terraform folder. A run for one environment cannot read or write the other environment's record.
+Read the comment at the top of <code>infra/env.sh</code>.</p>
+
+<details class="check">
+  <summary>Why do secrets in this system never enter the state file, and how?</summary>
+  <div class="answer">
+    <p>Because the state file is a copy of every value, and a copy of a password is a second place to lose it.</p>
+    <p>This system uses three methods, and you can see all three:</p>
+    <ol>
+      <li>The database password: AWS itself makes it and keeps it. Terraform never sees it
+      (<code>infra/main/database.tf</code>).</li>
+      <li>The session secret and the first password: Terraform makes them as <b>ephemeral</b> values and writes
+      them with <b>write-only</b> arguments. Neither the plan nor the state holds them
+      (<code>infra/main/secrets.tf</code>).</li>
+      <li>The model provider keys: the deploy script stores them directly in Secrets Manager. Terraform only makes
+      the empty container for them.</li>
+    </ol>
+  </div>
+</details>
+
+<h2><span class="num">4</span>Resource and data source</h2>
+
+<p>Two words that look the same and mean opposite things.</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Block</th><th>Meaning</th><th>Terraform may</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><code>resource "aws_vpc" "main"</code></td>
+      <td>Terraform owns this network. It made it.</td>
+      <td>create it, change it, delete it</td>
+    </tr>
+    <tr>
+      <td><code>data "aws_availability_zones" "zones"</code></td>
+      <td>Terraform only asks AWS a question: which zones exist here?</td>
+      <td>read only, and never change</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<p>A data source is how your code learns something that it did not make: the zones of the region, the identifier
+of the current account, a certificate that another team owns. Both blocks appear in
+<code>infra/main/network.tf</code>, in the first twenty lines.</p>
+
+<h2><span class="num">5</span>How to read a plan</h2>
+
+<p>This is the most useful skill in the lesson. A plan prints one symbol for each resource. Learn the five
+symbols and you can review any change.</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Symbol</th><th>Meaning</th><th>Danger</th></tr></thead>
+  <tbody>
+    <tr><td><code>+</code></td><td>create a new resource</td><td>Low. Read the name, and make sure that it is new.</td></tr>
+    <tr><td><code>~</code></td><td>change a resource, and keep it</td><td>Low to medium. Read which field changes.</td></tr>
+    <tr><td><code>-</code></td><td>destroy a resource</td><td><b>High. Stop and read it twice.</b></td></tr>
+    <tr><td><code>-/+</code></td><td>destroy, then create a new one</td><td><b>Highest.</b> The resource loses its data and its identifier.</td></tr>
+    <tr><td><code>&lt;=</code></td><td>read a data source</td><td>None.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>The last line of a plan gives the totals:</p>
+
+<pre><code>Plan: 68 to add, 0 to change, 0 to destroy.</code></pre>
+
+<div class="box warn">
+  <span class="label">The habit that protects you</span>
+  <p>Read the "to destroy" number first, before anything else. On a normal deploy it is <b>zero</b>.</p>
+  <p>If it is not zero, find every <code>-</code> line and say out loud what that resource holds. A
+  <code>-/+</code> on a database destroys the data inside it.</p>
+  <p>This system prevents the worst case in code: the database and the buckets carry
+  <code>prevent_destroy = true</code>. Terraform then refuses to delete them, and it stops with an error, even
+  when a person asks for it by mistake. Look at the end of <code>infra/main/database.tf</code>.</p>
+</div>
+
+<p>You can run a plan against this system now, and read it. The script <code>infra/preview.sh</code> runs a plan
+and changes nothing.</p>
+
+<h2><span class="num">6</span>Values: variables, locals, outputs</h2>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Kind</th><th>Purpose</th><th>In this repository</th></tr></thead>
+  <tbody>
+    <tr><td><b>variable</b></td><td>A value that comes in from outside. It can have a default and a validation rule.</td><td><code>infra/main/variables.tf</code></td></tr>
+    <tr><td><b>tfvars file</b></td><td>The values for one environment.</td><td><code>infra/terraform.tfvars</code>, and one file for the live system</td></tr>
+    <tr><td><b>local</b></td><td>A short name for an expression that the file uses many times.</td><td><code>local.name</code>, the prefix of every resource name</td></tr>
+    <tr><td><b>output</b></td><td>A value that the project prints when it finishes.</td><td><code>infra/main/outputs.tf</code></td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>An output is not decoration. It is how one person hands a value to another person or to another project. In
+this system, one output prints the exact DNS records that a person must add at the DNS provider. The person
+copies them, and the certificate then becomes valid. Lesson 5 uses it.</p>
+
+<h2><span class="num">7</span>One block, many resources</h2>
+
+<p>Terraform has three ways to repeat a block. You meet all three in this repository on the first day.</p>
+
+<h3>for_each — one block for each name</h3>
+
+<figure>
+<svg viewBox="0 0 720 180" role="img" aria-label="Diagram: one Terraform block with for_each over four names creates four image registries.">
+  <defs>
+    <marker id="b2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6b6b6b"/>
+    </marker>
+  </defs>
+  <rect x="14" y="40" width="250" height="88" fill="#f6f6f6" stroke="#000" stroke-width="1.6"/>
+  <text x="139" y="66" font-size="12.5" text-anchor="middle" font-weight="650">one block</text>
+  <text x="139" y="88" font-size="11" text-anchor="middle" class="mono">for_each = toset([</text>
+  <text x="139" y="104" font-size="11" text-anchor="middle" class="mono">"app","tools","automations",</text>
+  <text x="139" y="118" font-size="11" text-anchor="middle" class="mono">"slackbot"])</text>
+
+  <g font-size="11.5">
+    <rect x="430" y="12" width="276" height="30" fill="#fff" stroke="#000" stroke-width="1"/>
+    <text x="444" y="32">an image registry for the web application</text>
+    <rect x="430" y="52" width="276" height="30" fill="#fff" stroke="#000" stroke-width="1"/>
+    <text x="444" y="72">an image registry for the tools</text>
+    <rect x="430" y="92" width="276" height="30" fill="#fff" stroke="#000" stroke-width="1"/>
+    <text x="444" y="112">an image registry for the automation service</text>
+    <rect x="430" y="132" width="276" height="30" fill="#fff" stroke="#000" stroke-width="1"/>
+    <text x="444" y="152">an image registry for the assistant</text>
+  </g>
+
+  <path d="M268,70 C 350,70 350,27 426,27" fill="none" stroke="#6b6b6b" stroke-width="1" marker-end="url(#b2)"/>
+  <path d="M268,78 C 350,78 350,67 426,67" fill="none" stroke="#6b6b6b" stroke-width="1" marker-end="url(#b2)"/>
+  <path d="M268,86 C 350,86 350,107 426,107" fill="none" stroke="#6b6b6b" stroke-width="1" marker-end="url(#b2)"/>
+  <path d="M268,94 C 350,94 350,147 426,147" fill="none" stroke="#6b6b6b" stroke-width="1" marker-end="url(#b2)"/>
+</svg>
+<figcaption><b>Four resources from one block.</b> Each resource keeps the name as its key, so it has a stable
+identity. See the first block in <code>infra/main/containers.tf</code>.</figcaption>
+</figure>
+
+<p><code>count</code> does the same with numbers instead of names: <code>count = 2</code> makes two subnets, and
+the code reads the position with <code>count.index</code>. Use <code>count</code> for identical copies, and
+<code>for_each</code> when each copy has a name.</p>
+
+<div class="box warn">
+  <span class="label">Why the difference matters</span>
+  <p>With <code>count</code>, Terraform remembers a resource by its <b>position</b>: 0, 1, 2. If you remove the
+  first item from the list, every later resource moves one position. Terraform then destroys and rebuilds
+  resources that did not change.</p>
+  <p>With <code>for_each</code>, Terraform remembers each resource by its <b>name</b>. Remove one item, and only
+  that one resource goes.</p>
+</div>
+
+<h3>dynamic — a block that appears only sometimes</h3>
+
+<p>A <code>dynamic</code> block writes an inner block zero times or many times. The route table in
+<code>infra/main/network.tf</code> uses one, and the comment beside it teaches an AWS rule that costs people a
+day:</p>
+
+<p>A route table that holds any route in its Terraform block <b>owns the complete list of routes</b>. If somebody
+adds a route from outside, the next apply deletes it. For that reason the extra route is written inside the table,
+as a dynamic block, and not as a separate resource.</p>
+
+<h3>The on and off switch</h3>
+
+<p>The repository uses one pattern many times:</p>
+
+<pre><code>count = var.sandboxes_enabled ? 1 : 0</code></pre>
+
+<p>With the switch off, the count is zero, so the resource does not exist, and the plan is empty for that file.
+Three large files in this system build nothing at all until a person turns them on. This is how one code base
+serves a small test system and a large live system.</p>
+
+<h2><span class="num">8</span>Modules</h2>
+
+<p>A module is a folder of Terraform files that you call from another file, with inputs. It removes repetition.</p>
+
+<p>This repository has a small and unusual one: <code>infra/main/modules/fargate_capabilities</code>. It exists
+because AWS refuses certain container settings, and the refusal arrives only at apply time. The module receives
+every task definition and proves that none of them breaks the rule. A test then turns every switch on and asserts
+that the module finds no offender.</p>
+
+<h2><span class="num">9</span>Tests for infrastructure</h2>
+
+<p>Infrastructure can have tests. Few teams write them. This one does, in two forms, and both are worth copying.</p>
+
+<ol>
+  <li>
+    <p class="repo-ref">infra/main/tests/*.tftest.hcl</p>
+    <p>Terraform's own test files. They run a plan with chosen values and assert on the result. One of them reads
+    the permission policies and checks exactly what they permit. A test that asserts on permissions is the only
+    real defence against a policy that slowly becomes too wide.</p>
+  </li>
+  <li>
+    <p class="repo-ref">infra/check-aws-apply-rules.sh</p>
+    <p>A script for the rules that AWS enforces only when you apply, and that a plan can never find. For example:
+    a security group description with an apostrophe in it, or a container setting that Fargate refuses. The script
+    reads the Terraform files and refuses them early. Its own fixtures are in <code>infra/check-fixtures/</code>,
+    and each one says at the top whether it must pass or fail.</p>
+  </li>
+</ol>
+
+<details class="check">
+  <summary>Why can a plan not find a container setting that Fargate refuses?</summary>
+  <div class="answer">
+    <p>Because a plan only compares values. It does not ask AWS to accept them.</p>
+    <p>Some values are also unknown until apply time: they come from a resource that does not exist yet. The plan
+    prints <code>(known after apply)</code> for those. A rule about such a value cannot be tested in a plan at
+    all.</p>
+    <p>This is the reason that the repository has a separate script. It reads the source files, not the plan.</p>
+  </div>
+</details>
+
+<h2><span class="num">10</span>Mistakes that cost hours</h2>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>What you see</th><th>The usual cause</th></tr></thead>
+  <tbody>
+    <tr><td>The plan wants to destroy and rebuild many resources</td><td>You removed an item from a <code>count</code> list, so every later item moved one position.</td></tr>
+    <tr><td><code>Error acquiring the state lock</code></td><td>Another deploy runs now, or a deploy stopped badly and left the lock. Find the person before you force it.</td></tr>
+    <tr><td>The plan is empty, but AWS is wrong</td><td>You point at the wrong state file, which usually means the wrong environment.</td></tr>
+    <tr><td>A value shows as <code>(known after apply)</code></td><td>It comes from a resource that does not exist yet. This is normal, not an error.</td></tr>
+    <tr><td>An apply fails in the middle</td><td>Some resources exist and some do not. Run the plan again. Terraform continues from the real state. Do not delete anything by hand.</td></tr>
+    <tr><td>A resource that you deleted comes back</td><td>It is still in the files. Terraform makes the files true.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2><span class="num">11</span>What to read in the repository</h2>
+
+<ol>
+  <li><p class="repo-ref">infra/main/network.tf</p><p>The first thirty lines. Find the data source, the resource, the <code>count</code>, the local value and the dynamic block. All five ideas of this lesson are there.</p></li>
+  <li><p class="repo-ref">infra/main/containers.tf</p><p>The first block: <code>for_each</code> over four names.</p></li>
+  <li><p class="repo-ref">infra/env.sh</p><p>How one code base serves two accounts with two state files.</p></li>
+  <li><p class="repo-ref">infra/check-fixtures/</p><p>Open two files. Each one is a small example of Terraform that must fail. Read the first line of each.</p></li>
+</ol>
+
+<h2><span class="num">12</span>Proof</h2>
+
+<div class="box">
+  <span class="label">Do this before lesson 3</span>
+  <ol>
+    <li>Run <code>infra/preview.sh</code>. It only reads.</li>
+    <li>Take ten lines of the output. For each line, write what it builds, in your own words.</li>
+    <li>Find the totals line. Say what the "to destroy" number must be on a normal deploy, and why.</li>
+    <li>Answer this without help: "Where is the record of what exists, why is it not on my laptop, and what
+    happens if two people deploy at the same time?"</li>
+  </ol>
+</div>
+
+<p>Lesson 3 opens the network. It is the layer that new engineers find hardest, and the layer that explains the
+most. Do not hurry it.</p>
+
+<nav class="pagenav">
+  <a href="01-access.html"><span class="dir">Previous</span>Lesson 1 — How AWS lets you in</a>
+  <span class="small"><span class="dir">Next</span>Lesson 3 — The network (in preparation)</span>
+</nav>
+
+<footer class="site">
+  <p>Lesson 2 of 9. Written in ASD-STE100 Simplified Technical English.</p>
+</footer>
+
+</div>
+</body>
+</html>

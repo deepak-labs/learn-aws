@@ -275,8 +275,19 @@ application.</p>
 </div>
 
 <p>So the answer to the question at the top is <b>"something else"</b>. The container has a role.
-This system has <b>no IAM users and no access keys at all</b>. The comment at the top of
+The <b>running system</b> has no IAM users and no access keys at all. The comment at the top of
 <code>infra/main/iam.tf</code> states this in its first line.</p>
+
+<div class="box warn">
+  <span class="label">The one exception, and why it matters</span>
+  <p>One path still uses a static key today. When a person deploys to the live account from a laptop, the script
+  reads two key values from a local file. The script exports them to its own process only, and it never prints
+  them. Read the comment at the top of <code>infra/env.sh</code>.</p>
+  <p>The same deploy, started by the release workflow in GitHub, uses OIDC and holds no key.</p>
+  <p>Keep this difference in your head. It shows you the shape of real systems: the rule is "no keys", and the
+  exception is the place where a key can still leak. When you look for risk in any AWS account, you look for the
+  exceptions first, not for the rule.</p>
+</div>
 
 <h3>How a role works</h3>
 
@@ -517,7 +528,7 @@ create them, and a person must know what exists. That record is Terraform.</p>
 
 <nav class="pagenav">
   <a href="../index.html"><span class="dir">Back to</span>Course plan</a>
-  <span class="small"><span class="dir">Next</span>Lesson 2 — Terraform (in preparation)</span>
+  <a href="02-terraform.html"><span class="dir">Next</span>Lesson 2 — Terraform</a>
 </nav>
 
 <footer class="site">
