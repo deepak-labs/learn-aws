@@ -26,8 +26,12 @@ no account number, no bucket name and no internet address.
 ```
 index.html         the course plan, the lesson list and the checklist
 assets/style.css   one stylesheet
-lessons/          the nine lessons
+lessons/           the nine lessons
+check.py           the check that runs before a page is published
 ```
+
+Run `python3 check.py` before you publish a change. It verifies the SVG, the tag balance,
+the internal links, the forbidden words and the 25-word sentence limit.
 
 ## The lessons
 
