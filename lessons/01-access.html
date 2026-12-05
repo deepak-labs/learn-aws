@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 1 — How AWS lets you in</title>
+<meta name="description" content="Accounts, regions, zones, identity, policies, roles and OIDC, explained in Simplified Technical English.">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="breadcrumb"><a href="../index.html">Course plan</a> / Lesson 1</p>
+
+<header class="masthead">
+  <p class="kicker">Lesson 1 of 9 · Access and identity</p>
+  <h1>How AWS lets you in</h1>
+  <p class="sub">Every other lesson needs this one. Before a container can read a file, before a deploy can
+  change a server, AWS must know two things: who asks, and what that person or program may do.</p>
+</header>
+
+<div class="box predict">
+  <span class="label">Answer this before you read</span>
+  <p>A web container must read a file from an S3 bucket. The container must prove who it is.</p>
+  <p>Which of these does it use?</p>
+  <ol>
+    <li>A user name and a password in the application settings.</li>
+    <li>An API key that a person made and put in the image.</li>
+    <li>Something else.</li>
+  </ol>
+  <p>Hold your answer. Section 4 gives the correct one, and section 3 explains why the first two are dangerous.</p>
+</div>
+
+<p class="lead">After this lesson you can explain why this system has no AWS password anywhere, and why a deploy
+from GitHub needs no stored key.</p>
+
+<h2><span class="num">1</span>The three containers: account, region, zone</h2>
+
+<p>AWS puts every resource inside three boxes. Learn the boxes first. Many errors are only a resource in the
+wrong box.</p>
+
+<figure>
+<svg viewBox="0 0 720 250" role="img" aria-label="Diagram: an AWS account holds regions. The main region holds two zones. A second region, us-east-1, holds the certificate and the firewall for CloudFront.">
+  <rect x="8" y="8" width="704" height="234" fill="#fff" stroke="#000" stroke-width="1.6"/>
+  <text x="22" y="29" font-size="13" font-weight="650">AWS account — one bill, one wall around everything inside</text>
+
+  <rect x="24" y="44" width="420" height="184" fill="#fff" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+  <text x="36" y="64" font-size="12.5" font-weight="650">The main region</text>
+  <text x="36" y="79" font-size="10.5" fill="#555">one variable chooses it; almost everything lives here</text>
+
+  <rect x="40" y="90" width="190" height="124" fill="#f6f6f6" stroke="#000" stroke-width="1"/>
+  <text x="135" y="110" font-size="12" text-anchor="middle" font-weight="650">Zone A</text>
+  <text x="135" y="132" font-size="11" text-anchor="middle">one public subnet</text>
+  <text x="135" y="150" font-size="11" text-anchor="middle">one private subnet</text>
+  <text x="135" y="168" font-size="11" text-anchor="middle">web containers</text>
+  <text x="135" y="195" font-size="10" text-anchor="middle" fill="#555">a real data centre</text>
+
+  <rect x="240" y="90" width="190" height="124" fill="#f6f6f6" stroke="#000" stroke-width="1"/>
+  <text x="335" y="110" font-size="12" text-anchor="middle" font-weight="650">Zone B</text>
+  <text x="335" y="132" font-size="11" text-anchor="middle">one public subnet</text>
+  <text x="335" y="150" font-size="11" text-anchor="middle">one private subnet</text>
+  <text x="335" y="168" font-size="11" text-anchor="middle">web containers</text>
+  <text x="335" y="195" font-size="10" text-anchor="middle" fill="#555">a different building</text>
+
+  <rect x="460" y="44" width="236" height="184" fill="#fff" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+  <text x="472" y="64" font-size="12.5" font-weight="650">The region us-east-1</text>
+  <text x="472" y="79" font-size="10.5" fill="#555">two resources must live here</text>
+  <rect x="472" y="92" width="212" height="52" fill="#f6f6f6" stroke="#000" stroke-width="1"/>
+  <text x="578" y="113" font-size="11.5" text-anchor="middle">the certificate that</text>
+  <text x="578" y="129" font-size="11.5" text-anchor="middle">CloudFront reads</text>
+  <rect x="472" y="154" width="212" height="52" fill="#f6f6f6" stroke="#000" stroke-width="1"/>
+  <text x="578" y="175" font-size="11.5" text-anchor="middle">the web firewall for</text>
+  <text x="578" y="191" font-size="11.5" text-anchor="middle">CloudFront</text>
+</svg>
+<figcaption><b>The three containers.</b> An account holds regions. A region holds zones. AWS forces two resources
+into the region <code>us-east-1</code>, even when the rest of the system is far away. Lesson 5 explains why.</figcaption>
+</figure>
+
+<h3>The account</h3>
+<p>An account is a wall and a bill. Resources in one account cannot see resources in another account, until
+somebody writes a permission.</p>
+<p>This system uses two accounts: one for the test copy, and one for the live copy. The two accounts cannot touch
+each other. A mistake in the test copy cannot delete the live database. This is the strongest protection in the
+whole system, and it costs nothing.</p>
+
+<h3>The region</h3>
+<p>A region is a group of data centres in one part of the world, for example Mumbai, Ireland or North Virginia.
+You choose a region for three reasons:</p>
+<ul>
+  <li><b>Distance.</b> A near region answers faster.</li>
+  <li><b>Law.</b> Some data must stay in one country.</li>
+  <li><b>Price.</b> The same server costs a different amount in each region.</li>
+</ul>
+<p>Most AWS services are separate in each region. A bucket that you make in one region does not appear in
+another. A log group in one region is invisible in the other.</p>
+
+<div class="box warn">
+  <span class="label">A rule that stops many first deploys</span>
+  <p>CloudFront reads certificates only from the region <code>us-east-1</code>. The web firewall for CloudFront must
+  also live in <code>us-east-1</code>. This is true even when your application runs on the other side of the world.</p>
+  <p>In the repository you can see the effect: the Terraform code declares a second connection to AWS, for that one
+  region. Look for the second <code>provider</code> block, and for the comment in <code>infra/main/waf.tf</code>.</p>
+</div>
+
+<h3>The zone</h3>
+<p>A zone (AWS says "Availability Zone") is one data centre, or a small group of them, inside a region. Zones in
+one region are near each other, but they have separate power and separate network.</p>
+<p>A zone can fail. A region almost never fails. Therefore you put your containers in two zones.
+This system does exactly that, and it chooses the two zones with one line of Terraform in
+<code>infra/main/network.tf</code>.</p>
+
+<details class="check">
+  <summary>Why does this system use two zones, and not five?</summary>
+  <div class="answer">
+    <p>Two zones give the protection. If one data centre stops, the load balancer sends every request to the other
+    zone, and the system stays up.</p>
+    <p>More zones give little more protection and they cost more: each zone needs its own subnet, and traffic
+    between zones is not free. Two is the usual answer for a system of this size. Banks and very large systems
+    use three.</p>
+  </div>
+</details>
+
+<h2><span class="num">2</span>Two different questions</h2>
+
+<p>People mix these two questions. Keep them apart and IAM becomes simple.</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Question</th><th>AWS name</th><th>Example</th></tr></thead>
+  <tbody>
+    <tr><td>Who asks?</td><td>the principal (an identity)</td><td>the web container; a person; a GitHub job</td></tr>
+    <tr><td>What may this principal do?</td><td>a policy (a permission)</td><td>read files in one bucket, and nothing more</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>IAM is the service that answers both questions. The name means Identity and Access Management.</p>
+
+<p>Every request to AWS carries an identity. AWS then collects every policy that applies, and it decides.
+The decision has three simple rules:</p>
+
+<ol>
+  <li>The answer is <b>no</b>, unless a policy says yes.</li>
+  <li>If any policy says <b>deny</b>, the answer is no. A deny always wins.</li>
+  <li>A policy that does not mention the action changes nothing.</li>
+</ol>
+
+<h3>How to read a policy</h3>
+
+<p>A policy is a JSON document. Each statement in it has four parts. Read them in this order:
+<b>Effect</b>, <b>Action</b>, <b>Resource</b>, <b>Condition</b>.</p>
+
+<pre><code>{
+  "Effect":   "Allow",
+  "Action":   ["s3:GetObject"],
+  "Resource": ["arn:aws:s3:::example-bucket/*"],
+  "Condition": { "Bool": { "aws:SecureTransport": "true" } }
+}</code></pre>
+
+<p>Read it as one English sentence: <i>permit the action "read one object", on any object in this bucket, but only
+when the caller uses HTTPS.</i></p>
+
+<dl class="terms">
+  <dt>Effect</dt><dd><code>Allow</code> or <code>Deny</code>. Nothing else.</dd>
+  <dt>Action</dt><dd>The operation, always <code>service:Operation</code>. For example <code>s3:GetObject</code>,
+  <code>ecs:RunTask</code>, <code>kms:Decrypt</code>.</dd>
+  <dt>Resource</dt><dd>Which things the action applies to, written as an ARN. The next section explains an ARN.</dd>
+  <dt>Condition</dt><dd>An extra test. The statement applies only when the test passes. Conditions are where the
+  strongest rules live.</dd>
+</dl>
+
+<div class="box">
+  <span class="label">In the repository</span>
+  <p>Open <code>infra/main/iam.tf</code>. The comment at the top of the file says why the policies are written as
+  plain JSON and not as Terraform blocks: a test can then read the JSON and check exactly what it permits.
+  Infrastructure code that tests its own permissions is rare. Read the file for that reason alone.</p>
+</div>
+
+<h2><span class="num">3</span>The name of every thing: the ARN</h2>
+
+<p>AWS gives every resource one long name. It is the Amazon Resource Name, or ARN. You write ARNs in policies, so
+you must read them without effort.</p>
+
+<figure>
+<svg viewBox="0 0 720 176" role="img" aria-label="Diagram: an ARN divided into six parts, with a label under each part.">
+  <g font-size="13" class="mono">
+    <rect x="16" y="24" width="58" height="40" fill="#f6f6f6" stroke="#000" stroke-width="1"/>
+    <text x="45" y="49" text-anchor="middle">arn</text>
+    <rect x="74" y="24" width="58" height="40" fill="#f6f6f6" stroke="#000" stroke-width="1"/>
+    <text x="103" y="49" text-anchor="middle">aws</text>
+    <rect x="132" y="24" width="92" height="40" fill="#fff" stroke="#000" stroke-width="1.6"/>
+    <text x="178" y="49" text-anchor="middle">s3</text>
+    <rect x="224" y="24" width="110" height="40" fill="#f6f6f6" stroke="#000" stroke-width="1"/>
+    <text x="279" y="49" text-anchor="middle" fill="#6b6b6b">(empty)</text>
+    <rect x="334" y="24" width="120" height="40" fill="#f6f6f6" stroke="#000" stroke-width="1"/>
+    <text x="394" y="49" text-anchor="middle" fill="#6b6b6b">(empty)</text>
+    <rect x="454" y="24" width="250" height="40" fill="#fff" stroke="#000" stroke-width="1.6"/>
+    <text x="579" y="49" text-anchor="middle">my-bucket/file.txt</text>
+  </g>
+  <g font-size="10" fill="#555">
+    <text x="45" y="82" text-anchor="middle">always</text>
+    <text x="103" y="82" text-anchor="middle">partition</text>
+    <text x="178" y="82" text-anchor="middle" font-weight="650" fill="#000">service</text>
+    <text x="279" y="82" text-anchor="middle">region</text>
+    <text x="279" y="95" text-anchor="middle">S3 names are global</text>
+    <text x="394" y="82" text-anchor="middle">account</text>
+    <text x="394" y="95" text-anchor="middle">S3 names are global</text>
+    <text x="579" y="82" text-anchor="middle" font-weight="650" fill="#000">the thing itself</text>
+  </g>
+  <line x1="16" y1="112" x2="704" y2="112" stroke="#d8d8d8"/>
+  <text x="16" y="134" font-size="12">A role, in the same six parts:</text>
+  <text x="16" y="156" font-size="13" class="mono">arn:aws:iam::&lt;account&gt;:role/portal-web</text>
+  <text x="330" y="156" font-size="10.5" fill="#555">IAM has no region, so that part stays empty.</text>
+</svg>
+<figcaption><b>Read an ARN from the left.</b> The two parts that carry meaning are the <b>service</b> and
+<b>the thing itself</b>. The region and the account are empty for services that are global.</figcaption>
+</figure>
+
+<p>A star makes an ARN cover many things. <code>arn:aws:s3:::my-bucket/*</code> means every object in the bucket.
+<code>arn:aws:s3:::my-bucket</code>, with no star and no slash, means the bucket itself. These are two different
+things, and they need different actions:</p>
+
+<ul>
+  <li><code>s3:ListBucket</code> works on the <b>bucket</b> ARN.</li>
+  <li><code>s3:GetObject</code> works on the <b>object</b> ARN.</li>
+</ul>
+
+<details class="check">
+  <summary>A policy permits <code>s3:GetObject</code> on <code>arn:aws:s3:::data</code>. The application cannot read a file. Why?</summary>
+  <div class="answer">
+    <p>The ARN names the bucket, but <code>GetObject</code> works on objects. The policy permits an action on a
+    thing that the action never touches, so it permits nothing.</p>
+    <p>The correct resource is <code>arn:aws:s3:::data/*</code>. This mistake takes hours to find, because the
+    error message only says "access denied".</p>
+  </div>
+</details>
+
+<h2><span class="num">4</span>Three ways to be someone in AWS</h2>
+
+<p>Now the question from the start of the lesson. There are three identities. Only one of them is correct for an
+application.</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Identity</th><th>How it proves itself</th><th>When it stops working</th><th>Use it?</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><b>Root user</b></td>
+      <td>The email address and password that made the account.</td>
+      <td>Never.</td>
+      <td>No. Use it once, to make the first administrator, then lock it away.</td>
+    </tr>
+    <tr>
+      <td><b>IAM user with an access key</b></td>
+      <td>Two long strings: an access key ID and a secret.</td>
+      <td>Never, until a person deletes it.</td>
+      <td>No. See the warning below.</td>
+    </tr>
+    <tr>
+      <td><b>IAM role</b></td>
+      <td>The caller asks AWS for the role. AWS checks a rule, then gives credentials.</td>
+      <td>In about one hour. AWS renews them without help.</td>
+      <td><b>Yes. Always.</b></td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<div class="box warn">
+  <span class="label">Warning</span>
+  <p>An access key is a password that never expires. If it reaches a public repository, a log file, a screenshot or
+  a laptop that a person loses, it works for the finder exactly as it works for you. It keeps working for months,
+  because nothing makes it stop.</p>
+  <p>Most large AWS security incidents start with one leaked access key.</p>
+</div>
+
+<p>So the answer to the question at the top is <b>"something else"</b>. The container has a role.
+This system has <b>no IAM users and no access keys at all</b>. The comment at the top of
+<code>infra/main/iam.tf</code> states this in its first line.</p>
+
+<h3>How a role works</h3>
+
+<p>A role has two policies, and people often confuse them:</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Policy on the role</th><th>It answers</th><th>Example</th></tr></thead>
+  <tbody>
+    <tr><td><b>Trust policy</b></td><td>Who may wear this role?</td><td>"the ECS service may wear it"</td></tr>
+    <tr><td><b>Permission policy</b></td><td>What may the wearer do?</td><td>"read objects in this one bucket"</td></tr>
+  </tbody>
+</table>
+</div>
+
+<figure>
+<svg viewBox="0 0 720 268" role="img" aria-label="Diagram: four steps. The caller asks for the role. AWS checks the trust policy. AWS returns credentials that expire. The caller acts, and AWS checks the permission policy.">
+  <defs>
+    <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#000"/>
+    </marker>
+  </defs>
+  <g font-size="12.5">
+    <rect x="40" y="8" width="640" height="44" fill="#fff" stroke="#000" stroke-width="1.2"/>
+    <text x="58" y="27" font-weight="650">1</text>
+    <text x="80" y="27">The caller asks AWS: "let me be the role <tspan class="mono">portal-web</tspan>".</text>
+    <text x="80" y="43" font-size="11" fill="#555">The caller is a container, a person at a terminal, or a job in GitHub Actions.</text>
+    <line x1="360" y1="52" x2="360" y2="72" stroke="#000" stroke-width="1.2" marker-end="url(#a1)"/>
+
+    <rect x="40" y="74" width="640" height="44" fill="#f6f6f6" stroke="#000" stroke-width="1.6"/>
+    <text x="58" y="93" font-weight="650">2</text>
+    <text x="80" y="93">AWS reads the role's <tspan font-weight="650">trust policy</tspan>: may this caller wear this role?</text>
+    <text x="80" y="109" font-size="11" fill="#555">If the answer is no, everything stops here.</text>
+    <line x1="360" y1="118" x2="360" y2="138" stroke="#000" stroke-width="1.2" marker-end="url(#a1)"/>
+
+    <rect x="40" y="140" width="640" height="44" fill="#fff" stroke="#000" stroke-width="1.2"/>
+    <text x="58" y="159" font-weight="650">3</text>
+    <text x="80" y="159">AWS gives three values. They stop working after about one hour.</text>
+    <text x="80" y="175" font-size="11" fill="#555">Nobody stores them. AWS replaces them before they expire.</text>
+    <line x1="360" y1="184" x2="360" y2="204" stroke="#000" stroke-width="1.2" marker-end="url(#a1)"/>
+
+    <rect x="40" y="206" width="640" height="44" fill="#f6f6f6" stroke="#000" stroke-width="1.6"/>
+    <text x="58" y="225" font-weight="650">4</text>
+    <text x="80" y="225">The caller reads a file. AWS reads the role's <tspan font-weight="650">permission policy</tspan>.</text>
+    <text x="80" y="241" font-size="11" fill="#555">Permitted, or refused. Steps 1 to 3 do not happen again for an hour.</text>
+  </g>
+</svg>
+<figcaption><b>A role, from the request to the answer.</b> Step 2 uses the trust policy. Step 4 uses the permission
+policy. A role with the wrong trust policy fails at step 2, and the error says "is not authorized to perform
+sts:AssumeRole".</figcaption>
+</figure>
+
+<p>Now look at the same idea in Terraform. This is the shape of a trust policy in
+<code>infra/main/iam.tf</code>:</p>
+
+<pre><code>{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect":    "Allow",
+    "Action":    "sts:AssumeRole",
+    "Principal": { "Service": "ecs-tasks.amazonaws.com" }
+  }]
+}</code></pre>
+
+<p>In English: the ECS task service, and nothing else, may wear this role. No person and no other service can
+wear it, even an administrator.</p>
+
+<h2><span class="num">5</span>The same idea, three callers</h2>
+
+<p>The system has three kinds of caller. All three use roles. Only the first step differs.</p>
+
+<h3>A container</h3>
+<p>You attach a role to the task. The application does nothing: no key, no setting, no code. The AWS library
+inside the application asks a local address for credentials, and AWS answers. The library then renews them
+before they expire, for as long as the container runs.</p>
+<p>This is the whole answer to the opening question. The container never holds a password, so no password can leak.</p>
+
+<div class="box">
+  <span class="label">Look at this now</span>
+  <p>This system gives every container <b>two</b> roles, and the difference matters:</p>
+  <ul>
+    <li>The <b>execution role</b> is what AWS needs to <b>start</b> the container: pull the image, write the logs,
+    read the secrets and put them into the container.</li>
+    <li>The <b>task role</b> is what the <b>running code</b> may do: read a bucket, call another service.</li>
+  </ul>
+  <p>Lesson 4 returns to this. It is the most common mistake in ECS, and the error messages for it are poor.</p>
+</div>
+
+<h3>A person</h3>
+<p>A person runs <code>aws sso login</code> once. A browser opens, the person signs in with the company account,
+and AWS writes credentials to the computer that last a few hours. The person then runs a deploy.</p>
+<p>The deploy script in this repository checks the time that remains before it starts. If less than 30 minutes
+remain, it stops and asks the person to sign in again. This prevents a deploy that stops in the middle.</p>
+
+<h3>A job in GitHub Actions</h3>
+<p>This is the clever one. A deploy runs on a computer that GitHub owns. That computer must change AWS, and it
+must do so with no key in GitHub.</p>
+<p>OIDC makes this possible. OIDC means OpenID Connect: a standard way for one system to prove an identity to
+another system with a signed token.</p>
+
+<figure>
+<svg viewBox="0 0 720 300" role="img" aria-label="Diagram: a GitHub job gets a signed token, sends it to AWS, AWS checks the signature, the audience and the subject, and returns credentials for one hour.">
+  <defs>
+    <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#000"/>
+    </marker>
+  </defs>
+
+  <rect x="16" y="14" width="280" height="56" fill="#fff" stroke="#000" stroke-width="1.2"/>
+  <text x="156" y="38" font-size="13" text-anchor="middle" font-weight="650">A job in GitHub Actions</text>
+  <text x="156" y="56" font-size="11" text-anchor="middle" fill="#555">step 1: it asks GitHub for a signed token</text>
+
+  <rect x="424" y="14" width="280" height="56" fill="#f6f6f6" stroke="#000" stroke-width="1.6"/>
+  <text x="564" y="38" font-size="13" text-anchor="middle" font-weight="650">AWS</text>
+  <text x="564" y="56" font-size="11" text-anchor="middle" fill="#555">it trusts GitHub as an identity provider</text>
+
+  <line x1="300" y1="100" x2="420" y2="100" stroke="#000" stroke-width="1.2" marker-end="url(#a2)"/>
+  <text x="360" y="93" font-size="11" text-anchor="middle">step 2: the token</text>
+
+  <rect x="16" y="120" width="280" height="110" fill="#fff" stroke="#000" stroke-width="1"/>
+  <text x="30" y="140" font-size="10.5" fill="#6b6b6b" class="mono" letter-spacing="1">INSIDE THE TOKEN</text>
+  <text x="30" y="162" font-size="11" class="mono">iss: token.actions.github…</text>
+  <text x="30" y="182" font-size="11" class="mono">aud: sts.amazonaws.com</text>
+  <text x="30" y="202" font-size="11" class="mono">sub: repo:&lt;owner&gt;/&lt;repo&gt;:</text>
+  <text x="30" y="219" font-size="11" class="mono">     environment:production</text>
+
+  <rect x="424" y="120" width="280" height="110" fill="#fff" stroke="#000" stroke-width="1"/>
+  <text x="438" y="140" font-size="10.5" fill="#6b6b6b" class="mono" letter-spacing="1">STEP 3: AWS CHECKS THREE THINGS</text>
+  <text x="438" y="163" font-size="11.5">1 — GitHub signed it, and nobody else</text>
+  <text x="438" y="185" font-size="11.5">2 — the audience is AWS itself</text>
+  <text x="438" y="207" font-size="11.5">3 — the subject matches, letter for letter</text>
+
+  <line x1="420" y1="264" x2="300" y2="264" stroke="#000" stroke-width="1.2" marker-end="url(#a2)"/>
+  <text x="360" y="257" font-size="11" text-anchor="middle">step 4: credentials for one hour</text>
+  <text x="360" y="285" font-size="11" text-anchor="middle" fill="#555">Nothing is stored. The next job repeats every step.</text>
+</svg>
+<figcaption><b>A deploy with no stored key.</b> The only thing that GitHub holds is the <i>name</i> of the role.
+A name is not a secret.</figcaption>
+</figure>
+
+<p>Step 3 carries all the safety. The condition in the trust policy compares the token's subject with one exact
+string. The string names the repository <b>and</b> the GitHub Environment. A job in a different repository, or a
+job in the test environment, produces a different subject. AWS then refuses.</p>
+
+<div class="box">
+  <span class="label">A detail worth copying</span>
+  <p>This system does not write the subject as <code>owner/name</code>. It writes the owner and the repository
+  with their <b>numeric identifiers</b>, which GitHub never reuses.</p>
+  <p>Why: a person can rename a repository, or delete it and make a new one with the same name. With plain names,
+  the new repository would inherit the right to deploy. With numeric identifiers, it cannot.</p>
+  <p>Read the comment on the variable in <code>infra/bootstrap/github_oidc.tf</code>.</p>
+</div>
+
+<details class="check">
+  <summary>A new person joins and asks for "an AWS key for the test account". What do you answer?</summary>
+  <div class="answer">
+    <p>You answer that the account has no keys, and that they do not need one.</p>
+    <ol>
+      <li>For their own work: they run <code>aws sso login</code> and get credentials for a few hours.</li>
+      <li>For an application: it gets a role, and the role gives credentials by itself.</li>
+      <li>For a deploy from GitHub: the workflow uses OIDC, and GitHub holds only the role name.</li>
+    </ol>
+    <p>A key would be the only thing in the system that never expires. That is the reason to refuse it.</p>
+  </div>
+</details>
+
+<h2><span class="num">6</span>Mistakes that cost hours</h2>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>What you see</th><th>The usual cause</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><code>is not authorized to perform sts:AssumeRole</code></td>
+      <td>The <b>trust</b> policy is wrong. You looked at the permission policy. Look at the other one.</td>
+    </tr>
+    <tr>
+      <td><code>AccessDenied</code> on an S3 read, and the policy looks correct</td>
+      <td>The resource ARN has no <code>/*</code>, so the policy covers the bucket and not the objects.</td>
+    </tr>
+    <tr>
+      <td>A permission works for a person, but not for the container</td>
+      <td>You added the permission to the execution role. The running code uses the task role.</td>
+    </tr>
+    <tr>
+      <td>A resource "does not exist", and you can see it in the console</td>
+      <td>Your terminal points at a different region, or a different account. Check both before anything else.</td>
+    </tr>
+    <tr>
+      <td>Everything fails after lunch</td>
+      <td>Your sign-in session expired. Run <code>aws sso login</code> again.</td>
+    </tr>
+    <tr>
+      <td>An encrypted file refuses to open, and S3 permits the read</td>
+      <td>The KMS key has its own policy, and it does not name your role. Lesson 6 explains this.</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<h2><span class="num">7</span>What to read in the repository</h2>
+
+<p>Read these three files in this order. Read the comment at the top of each file first. The comments in this
+repository are written for a reader who is new, and they explain the decision, not only the code.</p>
+
+<ol>
+  <li>
+    <p class="repo-ref">infra/main/iam.tf</p>
+    <p>The two roles. Find the line that says that the account has no users and no keys. Then find one permission
+    policy and read it as an English sentence, in the order Effect, Action, Resource, Condition.</p>
+  </li>
+  <li>
+    <p class="repo-ref">infra/bootstrap/github_oidc.tf</p>
+    <p>The identity provider and the deploy role. Find the two conditions in the trust policy. Say out loud what
+    each condition prevents.</p>
+  </li>
+  <li>
+    <p class="repo-ref">infra/README.md</p>
+    <p>The section with the title "Short-lived AWS credentials: why they're fine". It is six lines. It repeats this
+    lesson in the words of the person who built the system.</p>
+  </li>
+</ol>
+
+<h2><span class="num">8</span>Proof</h2>
+
+<div class="box">
+  <span class="label">Do this before lesson 2</span>
+  <p>Write five sentences, with no help, that answer this question:</p>
+  <p><i>"A container in this system reads a file from S3. Nowhere in the image, the settings or the code is there
+  an AWS password. How does AWS know that the request is permitted?"</i></p>
+  <p>Your answer must use these words correctly: <b>task role</b>, <b>trust policy</b>, <b>permission policy</b>,
+  <b>temporary credentials</b>, <b>ARN</b>.</p>
+  <p>If you can write it, tick the eight boxes of stage 1 on the course plan, and start lesson 2.</p>
+</div>
+
+<p>Lesson 2 answers the next question: the roles, the network and the database all exist in AWS, but a person must
+create them, and a person must know what exists. That record is Terraform.</p>
+
+<nav class="pagenav">
+  <a href="../index.html"><span class="dir">Back to</span>Course plan</a>
+  <span class="small"><span class="dir">Next</span>Lesson 2 — Terraform (in preparation)</span>
+</nav>
+
+<footer class="site">
+  <p>Lesson 1 of 9. Written in ASD-STE100 Simplified Technical English.</p>
+</footer>
+
+</div>
+</body>
+</html>

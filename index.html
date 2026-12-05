@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWS for one real system — course plan</title>
+<meta name="description" content="A nine-lesson AWS course built on one production system. Written in Simplified Technical English.">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="wrap">
+
+<header class="masthead">
+  <p class="kicker">Course plan</p>
+  <h1>AWS, learned from one real system</h1>
+  <p class="sub">Nine lessons. Each lesson explains one layer of a web application that runs on AWS today.
+  The lessons use Simplified Technical English (ASD-STE100): short sentences, active voice, one meaning for each word.</p>
+</header>
+
+<h2><span class="num">01</span>What this course does</h2>
+
+<p>AWS has more than 200 services. You do not need them. This course teaches the 25 services that one real
+system uses, and it teaches them in the order that a request moves through the system.</p>
+
+<p>Each lesson has the same six parts:</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Part</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><b>A question first</b></td><td>You answer before you read. The answer shows you what you already know.</td></tr>
+    <tr><td><b>A diagram</b></td><td>The shape of the layer. Look at it before you read the text.</td></tr>
+    <tr><td><b>The rules</b></td><td>How the AWS service behaves, and the rules that surprise people.</td></tr>
+    <tr><td><b>The real system</b></td><td>The files in the repository that build this layer.</td></tr>
+    <tr><td><b>Self-check</b></td><td>Questions with hidden answers. Answer first, then open the answer.</td></tr>
+    <tr><td><b>Proof</b></td><td>One task. If you can do it, you know the layer.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<div class="box">
+  <span class="label">About the examples</span>
+  <p>The lessons name files and explain the design. The lessons contain no password, no key, no account number,
+  no bucket name and no internet address. You can read every page in public.</p>
+</div>
+
+<h2><span class="num">02</span>How to study</h2>
+
+<ol>
+  <li>Read the lesson from the top. Do not skip the diagram.</li>
+  <li>Answer each self-check question in your head. Then open the answer.</li>
+  <li>Open the repository files that the lesson names. Read the comment at the top of each file.</li>
+  <li>Do the proof task at the end of the lesson.</li>
+  <li>Tick the boxes in the checklist below. Your browser remembers the ticks.</li>
+</ol>
+
+<p>Do the lessons in order. Each lesson uses the words that the lesson before it defines.</p>
+
+<h2><span class="num">03</span>The system that you study</h2>
+
+<p>A person opens a page. The request moves through six layers before it reaches the database.
+Each layer is one lesson.</p>
+
+<figure>
+<svg viewBox="0 0 720 400" role="img" aria-label="Diagram: a request moves from the browser through CloudFront, an internal load balancer and the web containers to the database. The containers also call the automation service, Secrets Manager, S3 and CloudWatch.">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#000"/>
+    </marker>
+    <marker id="arg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6b6b6b"/>
+    </marker>
+  </defs>
+
+  <!-- column labels -->
+  <text class="mono" x="120" y="136" font-size="9.5" letter-spacing="1.2" fill="#6b6b6b">THE PATH OF ONE REQUEST</text>
+  <text class="mono" x="420" y="136" font-size="9.5" letter-spacing="1.2" fill="#6b6b6b">WHAT THE CONTAINERS CALL</text>
+  <line x1="390" y1="142" x2="390" y2="392" stroke="#d8d8d8" stroke-width="1" stroke-dasharray="3 4"/>
+
+  <!-- browser -->
+  <rect x="120" y="6" width="235" height="34" fill="#fff" stroke="#000" stroke-width="1.2"/>
+  <text x="237" y="28" font-size="13.5" text-anchor="middle">A person opens a page</text>
+  <line x1="237" y1="40" x2="237" y2="60" stroke="#000" stroke-width="1.2" marker-end="url(#ar)"/>
+  <text class="mono" x="245" y="55" font-size="10" fill="#6b6b6b">HTTPS</text>
+
+  <!-- cloudfront -->
+  <rect x="120" y="64" width="235" height="50" fill="#fff" stroke="#000" stroke-width="1.2"/>
+  <text x="237" y="85" font-size="13.5" text-anchor="middle">CloudFront and the firewall</text>
+  <text x="237" y="101" font-size="11" text-anchor="middle" fill="#555">the only public address — lesson 5</text>
+  <line x1="237" y1="114" x2="237" y2="142" stroke="#000" stroke-width="1.2" marker-end="url(#ar)"/>
+  <text class="mono" x="245" y="132" font-size="10" fill="#6b6b6b">AWS network</text>
+
+  <!-- load balancer -->
+  <rect x="120" y="146" width="235" height="50" fill="#fff" stroke="#000" stroke-width="1.2"/>
+  <text x="237" y="167" font-size="13.5" text-anchor="middle">Internal load balancer</text>
+  <text x="237" y="183" font-size="11" text-anchor="middle" fill="#555">private subnet, no public address</text>
+  <line x1="237" y1="196" x2="237" y2="220" stroke="#000" stroke-width="1.2" marker-end="url(#ar)"/>
+
+  <!-- containers -->
+  <rect x="120" y="224" width="235" height="58" fill="#fff" stroke="#000" stroke-width="2"/>
+  <text x="237" y="245" font-size="13.5" text-anchor="middle" font-weight="650">Web containers</text>
+  <text x="237" y="261" font-size="11" text-anchor="middle" fill="#555">ECS Fargate, one to four copies</text>
+  <text x="237" y="275" font-size="11" text-anchor="middle" fill="#555">lessons 3 and 4</text>
+  <line x1="237" y1="282" x2="237" y2="314" stroke="#000" stroke-width="1.2" marker-end="url(#ar)"/>
+
+  <!-- database -->
+  <rect x="120" y="318" width="235" height="50" fill="#fff" stroke="#000" stroke-width="1.2"/>
+  <text x="237" y="339" font-size="13.5" text-anchor="middle">Database (RDS PostgreSQL)</text>
+  <text x="237" y="355" font-size="11" text-anchor="middle" fill="#555">private subnet — lesson 6</text>
+
+  <!-- right column -->
+  <rect x="420" y="146" width="256" height="50" fill="#f6f6f6" stroke="#000" stroke-width="1.2"/>
+  <text x="548" y="167" font-size="13.5" text-anchor="middle">Automation service</text>
+  <text x="548" y="183" font-size="11" text-anchor="middle" fill="#555">a container with a private name</text>
+
+  <rect x="420" y="212" width="256" height="46" fill="#f6f6f6" stroke="#000" stroke-width="1.2"/>
+  <text x="548" y="231" font-size="13.5" text-anchor="middle">Secrets Manager and KMS</text>
+  <text x="548" y="247" font-size="11" text-anchor="middle" fill="#555">passwords and encryption keys</text>
+
+  <rect x="420" y="274" width="256" height="46" fill="#f6f6f6" stroke="#000" stroke-width="1.2"/>
+  <text x="548" y="293" font-size="13.5" text-anchor="middle">S3 buckets</text>
+  <text x="548" y="309" font-size="11" text-anchor="middle" fill="#555">uploads, task files, results</text>
+
+  <rect x="420" y="336" width="256" height="46" fill="#f6f6f6" stroke="#000" stroke-width="1.2"/>
+  <text x="548" y="355" font-size="13.5" text-anchor="middle">CloudWatch</text>
+  <text x="548" y="371" font-size="11" text-anchor="middle" fill="#555">logs, metrics, alarms — lesson 8</text>
+
+  <!-- fan of calls -->
+  <path d="M355,250 C 392,250 388,171 416,171" fill="none" stroke="#6b6b6b" stroke-width="1" marker-end="url(#arg)"/>
+  <path d="M355,256 C 392,256 388,235 416,235" fill="none" stroke="#6b6b6b" stroke-width="1" marker-end="url(#arg)"/>
+  <path d="M355,262 C 392,262 388,297 416,297" fill="none" stroke="#6b6b6b" stroke-width="1" marker-end="url(#arg)"/>
+  <path d="M355,268 C 392,268 388,359 416,359" fill="none" stroke="#6b6b6b" stroke-width="1" marker-end="url(#arg)"/>
+</svg>
+<figcaption><b>The whole system.</b> The black line is the path of one page request. The grey lines show what the
+web containers call while they answer it. Every box in this picture is one or more lessons.</figcaption>
+</figure>
+
+<p>Two facts in this picture surprise most people, and the lessons explain both:</p>
+
+<ul>
+  <li>The load balancer has <b>no public address</b>. Only CloudFront can reach it.</li>
+  <li>The web containers sit in a subnet that AWS calls public, but <b>the internet cannot start a connection to them</b>.
+  They can call out. Nothing can call in, except the load balancer.</li>
+</ul>
+
+<h2><span class="num">04</span>The nine lessons</h2>
+
+<ol class="lessons">
+  <li>
+    <span class="no">LESSON 1 · ready</span>
+    <a class="ttl" href="lessons/01-access.html">How AWS lets you in</a>
+    <span class="blurb">Accounts, regions and zones. Identity against permission. Why a role is safer than a password.
+    How a deploy from GitHub works without a stored key.</span>
+  </li>
+  <li class="pending">
+    <span class="no">LESSON 2 · in preparation</span>
+    <span class="ttl">Terraform: the written record of the system</span>
+    <span class="blurb">State, plan and apply. Resource against data source. How one block builds many things, or none.</span>
+  </li>
+  <li class="pending">
+    <span class="no">LESSON 3 · in preparation</span>
+    <span class="ttl">The network: your own building inside AWS</span>
+    <span class="blurb">Address ranges, subnets, route tables, gateways and security groups. Why this system has no NAT gateway.</span>
+  </li>
+  <li class="pending">
+    <span class="no">LESSON 4 · in preparation</span>
+    <span class="ttl">Containers on ECS Fargate</span>
+    <span class="blurb">Task, service and cluster. The two roles that every container has. Spot capacity. Automatic scaling.</span>
+  </li>
+  <li class="pending">
+    <span class="no">LESSON 5 · in preparation</span>
+    <span class="ttl">The front door: load balancer, CloudFront, certificates and DNS</span>
+    <span class="blurb">Health checks, target groups, the certificate region rule, and the web firewall.</span>
+  </li>
+  <li class="pending">
+    <span class="no">LESSON 6 · in preparation</span>
+    <span class="ttl">Where the data lives: RDS, S3, KMS and Secrets Manager</span>
+    <span class="blurb">Backups and point-in-time recovery. Bucket encryption. A key policy that stops even an administrator.</span>
+  </li>
+  <li class="pending">
+    <span class="no">LESSON 7 · in preparation</span>
+    <span class="ttl">How a new version goes live</span>
+    <span class="blurb">The image registry, database migrations, zero downtime, and how to go back.</span>
+  </li>
+  <li class="pending">
+    <span class="no">LESSON 8 · in preparation</span>
+    <span class="ttl">How you see what happens</span>
+    <span class="blurb">Logs, metrics, alarms, events and one small Lambda function.</span>
+  </li>
+  <li class="pending">
+    <span class="no">LESSON 9 · in preparation</span>
+    <span class="ttl">Cost, safety and the final exercise</span>
+    <span class="blurb">The levers that make this system cheap. Then you follow one file upload through every layer.</span>
+  </li>
+</ol>
+
+<h2><span class="num">05</span>The checklist</h2>
+
+<p>Tick a box when you can explain the item to another person. Your browser keeps the ticks.
+The ticks stay on this computer only.</p>
+
+<p class="progress" id="progress">0 of 0 ticked</p>
+
+<h3>Stage 1 — Access and identity (lesson 1)</h3>
+<ul class="tick" data-group="s1">
+  <li><input type="checkbox" id="c101"><label for="c101">An AWS account, a region and an Availability Zone, and why this system uses two zones</label></li>
+  <li><input type="checkbox" id="c102"><label for="c102">Identity against permission: who you are, and what you may do</label></li>
+  <li><input type="checkbox" id="c103"><label for="c103">A role against a user with an access key, and why this system has no users and no keys</label></li>
+  <li><input type="checkbox" id="c104"><label for="c104">A trust policy against a permission policy</label></li>
+  <li><input type="checkbox" id="c105"><label for="c105">The parts of a policy: Effect, Action, Resource, Condition</label></li>
+  <li><input type="checkbox" id="c106"><label for="c106">The shape of an ARN, the name of every thing in AWS</label></li>
+  <li><input type="checkbox" id="c107"><label for="c107">Short-lived credentials: how an SSO login and a container role both work</label></li>
+  <li><input type="checkbox" id="c108"><label for="c108">OIDC: how GitHub deploys to AWS with no stored key</label></li>
+</ul>
+
+<h3>Stage 2 — Terraform (lesson 2)</h3>
+<ul class="tick" data-group="s2">
+  <li><input type="checkbox" id="c201"><label for="c201">Resource against data source</label></li>
+  <li><input type="checkbox" id="c202"><label for="c202">State, and why the state file lives in a bucket</label></li>
+  <li><input type="checkbox" id="c203"><label for="c203">Plan against apply, and how to read a plan</label></li>
+  <li><input type="checkbox" id="c204"><label for="c204">Variables, tfvars files, locals and outputs</label></li>
+  <li><input type="checkbox" id="c205"><label for="c205">count, for_each and dynamic blocks</label></li>
+  <li><input type="checkbox" id="c206"><label for="c206">A switch that makes a whole file build nothing</label></li>
+  <li><input type="checkbox" id="c207"><label for="c207">Modules, and tests for infrastructure</label></li>
+  <li><input type="checkbox" id="c208"><label for="c208">Errors that appear only at apply time</label></li>
+</ul>
+
+<h3>Stage 3 — The network (lesson 3)</h3>
+<ul class="tick" data-group="s3">
+  <li><input type="checkbox" id="c301"><label for="c301">A VPC and an address range, and how to read /16 and /24</label></li>
+  <li><input type="checkbox" id="c302"><label for="c302">What makes a subnet public: its route table, and nothing else</label></li>
+  <li><input type="checkbox" id="c303"><label for="c303">The internet gateway</label></li>
+  <li><input type="checkbox" id="c304"><label for="c304">A NAT gateway, and why this system does not have one</label></li>
+  <li><input type="checkbox" id="c305"><label for="c305">VPC endpoints: the gateway kind and the interface kind</label></li>
+  <li><input type="checkbox" id="c306"><label for="c306">Security groups, and why you write only one direction</label></li>
+  <li><input type="checkbox" id="c307"><label for="c307">A subnet with no way out, for untrusted code</label></li>
+  <li><input type="checkbox" id="c308"><label for="c308">VPC peering, and why both sides must agree</label></li>
+  <li><input type="checkbox" id="c309"><label for="c309">Private DNS: how one container finds another by name</label></li>
+</ul>
+
+<h3>Stage 4 — Containers (lesson 4)</h3>
+<ul class="tick" data-group="s4">
+  <li><input type="checkbox" id="c401"><label for="c401">Image, task, service and cluster</label></li>
+  <li><input type="checkbox" id="c402"><label for="c402">Fargate against EC2 capacity</label></li>
+  <li><input type="checkbox" id="c403"><label for="c403">The task definition, and the CPU and memory pairs that AWS permits</label></li>
+  <li><input type="checkbox" id="c404"><label for="c404">ARM processors, and what they change in your build</label></li>
+  <li><input type="checkbox" id="c405"><label for="c405">The execution role against the task role (the most common mistake)</label></li>
+  <li><input type="checkbox" id="c406"><label for="c406">How a secret reaches a container without a copy in the image</label></li>
+  <li><input type="checkbox" id="c407"><label for="c407">A service against a one-off task</label></li>
+  <li><input type="checkbox" id="c408"><label for="c408">Spot capacity, and what you must accept to use it</label></li>
+  <li><input type="checkbox" id="c409"><label for="c409">Automatic scaling: target tracking and cooldown</label></li>
+  <li><input type="checkbox" id="c410"><label for="c410">Task protection: how a container says "do not stop me yet"</label></li>
+</ul>
+
+<h3>Stage 5 — The front door (lesson 5)</h3>
+<ul class="tick" data-group="s5">
+  <li><input type="checkbox" id="c501"><label for="c501">Load balancer, listener, rule and target group</label></li>
+  <li><input type="checkbox" id="c502"><label for="c502">Health checks, and what happens to an unhealthy container</label></li>
+  <li><input type="checkbox" id="c503"><label for="c503">An internal load balancer against an internet-facing one</label></li>
+  <li><input type="checkbox" id="c504"><label for="c504">CloudFront, and a system that caches nothing on purpose</label></li>
+  <li><input type="checkbox" id="c505"><label for="c505">Certificates: the region rule that stops many first deploys</label></li>
+  <li><input type="checkbox" id="c506"><label for="c506">DNS records and certificate validation</label></li>
+  <li><input type="checkbox" id="c507"><label for="c507">The web firewall: rate rules, managed rules and count mode</label></li>
+</ul>
+
+<h3>Stage 6 — Data (lesson 6)</h3>
+<ul class="tick" data-group="s6">
+  <li><input type="checkbox" id="c601"><label for="c601">RDS: subnet group, parameter group and engine version</label></li>
+  <li><input type="checkbox" id="c602"><label for="c602">Daily backups, point-in-time recovery and manual snapshots</label></li>
+  <li><input type="checkbox" id="c603"><label for="c603">The maintenance window, and changes that wait for it</label></li>
+  <li><input type="checkbox" id="c604"><label for="c604">A password that AWS makes and keeps, and that no person reads</label></li>
+  <li><input type="checkbox" id="c605"><label for="c605">Burstable database sizes and CPU credits</label></li>
+  <li><input type="checkbox" id="c606"><label for="c606">S3: block public access, encryption, versions and lifecycle rules</label></li>
+  <li><input type="checkbox" id="c607"><label for="c607">Presigned links and multipart upload</label></li>
+  <li><input type="checkbox" id="c608"><label for="c608">A bucket that an application can write but never read</label></li>
+  <li><input type="checkbox" id="c609"><label for="c609">KMS keys, and a key policy that stops an account administrator</label></li>
+  <li><input type="checkbox" id="c610"><label for="c610">Secrets Manager, and how to keep a secret out of the state file</label></li>
+</ul>
+
+<h3>Stage 7 — Delivery (lesson 7)</h3>
+<ul class="tick" data-group="s7">
+  <li><input type="checkbox" id="c701"><label for="c701">ECR: a private registry, immutable tags and a scan on push</label></li>
+  <li><input type="checkbox" id="c702"><label for="c702">One image for each commit, so every running version has a source</label></li>
+  <li><input type="checkbox" id="c703"><label for="c703">The deploy order, and why the database changes first</label></li>
+  <li><input type="checkbox" id="c704"><label for="c704">Why a migration must only add, never remove</label></li>
+  <li><input type="checkbox" id="c705"><label for="c705">A snapshot before the migration, and how to go back</label></li>
+  <li><input type="checkbox" id="c706"><label for="c706">One deploy at a time, and how a busy container delays the switch</label></li>
+  <li><input type="checkbox" id="c707"><label for="c707">A short-lived copy of the whole system for one branch</label></li>
+</ul>
+
+<h3>Stage 8 — Observation (lesson 8)</h3>
+<ul class="tick" data-group="s8">
+  <li><input type="checkbox" id="c801"><label for="c801">Log groups, retention and the container log driver</label></li>
+  <li><input type="checkbox" id="c802"><label for="c802">A metric filter: a log line becomes a number</label></li>
+  <li><input type="checkbox" id="c803"><label for="c803">Embedded metric format: a number with no API call</label></li>
+  <li><input type="checkbox" id="c804"><label for="c804">Alarms: statistic, period, evaluation periods and missing data</label></li>
+  <li><input type="checkbox" id="c805"><label for="c805">SNS topics, and who receives an alarm</label></li>
+  <li><input type="checkbox" id="c806"><label for="c806">EventBridge: a rule on a clock, and a rule on an event</label></li>
+  <li><input type="checkbox" id="c807"><label for="c807">Lambda: synchronous against asynchronous, and who may call it</label></li>
+</ul>
+
+<h3>Stage 9 — Cost and safety (lesson 9)</h3>
+<ul class="tick" data-group="s9">
+  <li><input type="checkbox" id="c901"><label for="c901">The six levers that make this system cheap</label></li>
+  <li><input type="checkbox" id="c902"><label for="c902">Least privilege, proved by a test</label></li>
+  <li><input type="checkbox" id="c903"><label for="c903">Defence in depth: three locks on the same data</label></li>
+  <li><input type="checkbox" id="c904"><label for="c904">A budget alarm</label></li>
+  <li><input type="checkbox" id="c905"><label for="c905">The final exercise: one upload through every layer</label></li>
+</ul>
+
+<h2><span class="num">06</span>A plan for six weeks</h2>
+
+<p>Each week needs about four hours. You can go faster. Do not go faster through lesson 3.</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Week</th><th>Lessons</th><th>Proof that you learned it</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>1 and 2</td><td>You read a Terraform plan and say what each new line builds.</td></tr>
+    <tr><td>2</td><td>3</td><td>You draw the network on paper, with every door and every arrow.</td></tr>
+    <tr><td>3</td><td>4</td><td>You explain the two container roles, and what breaks if you join them.</td></tr>
+    <tr><td>4</td><td>5 and 6</td><td>You follow one page request, and one file upload, from end to end.</td></tr>
+    <tr><td>5</td><td>7</td><td>You list the steps of a deploy, and what each step protects.</td></tr>
+    <tr><td>6</td><td>8 and 9</td><td>You choose five alarms and say what you do when each one starts.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2><span class="num">07</span>What this course does not teach</h2>
+
+<p>This course stays with the services that the system uses. It does not teach Kubernetes (EKS), DynamoDB,
+API Gateway, Step Functions or CloudFormation. Those services are common in job advertisements.
+They do not help you to read this system.</p>
+
+<h2><span class="num">08</span>The words that this course uses</h2>
+
+<p>Simplified Technical English gives one meaning to each word. This course keeps these meanings in every lesson:</p>
+
+<dl class="terms">
+  <dt>account</dt><dd>One AWS account. It holds resources and it receives one bill.</dd>
+  <dt>region</dt><dd>One group of data centres in one part of the world.</dd>
+  <dt>zone</dt><dd>One data centre inside a region. AWS calls it an Availability Zone.</dd>
+  <dt>resource</dt><dd>One thing that exists in AWS, for example a database or a bucket.</dd>
+  <dt>role</dt><dd>A set of permissions that a service or a person borrows for a short time.</dd>
+  <dt>policy</dt><dd>A JSON document that permits or refuses actions.</dd>
+  <dt>container</dt><dd>One running copy of an application image.</dd>
+  <dt>task</dt><dd>One or more containers that AWS starts together.</dd>
+  <dt>service</dt><dd>A rule that keeps a given number of tasks alive.</dd>
+  <dt>image</dt><dd>The file that holds the built application. A container starts from an image.</dd>
+  <dt>bucket</dt><dd>One store for files in S3.</dd>
+  <dt>key</dt><dd>One KMS encryption key.</dd>
+  <dt>secret</dt><dd>One value in Secrets Manager, for example a password.</dd>
+  <dt>deploy</dt><dd>To put a new version of the application into use.</dd>
+</dl>
+
+<footer class="site">
+  <p>Written in ASD-STE100 Simplified Technical English. White background, black text, no tracking,
+  no external files. Every page works offline.</p>
+</footer>
+
+</div>
+
+<script>
+(function () {
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('ul.tick input[type=checkbox]'));
+  var out = document.getElementById('progress');
+  function paint() {
+    var n = 0;
+    boxes.forEach(function (b) {
+      b.parentNode.classList.toggle('done', b.checked);
+      if (b.checked) { n++; }
+    });
+    if (out) { out.textContent = n + ' of ' + boxes.length + ' ticked'; }
+  }
+  boxes.forEach(function (b) {
+    try { b.checked = localStorage.getItem('learnaws:' + b.id) === '1'; } catch (e) {}
+    b.addEventListener('change', function () {
+      try { localStorage.setItem('learnaws:' + b.id, b.checked ? '1' : '0'); } catch (e) {}
+      paint();
+    });
+  });
+  paint();
+})();
+</script>
+</body>
+</html>
