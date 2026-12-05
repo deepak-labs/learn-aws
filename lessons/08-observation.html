@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 8 — How you see what happens</title>
+<meta name="description" content="Logs, metrics, alarms, events and one small Lambda function, in Simplified Technical English.">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="breadcrumb"><a href="../index.html">Course plan</a> / Lesson 8</p>
+
+<header class="masthead">
+  <p class="kicker">Lesson 8 of 9 · Observation</p>
+  <h1>How you see what happens</h1>
+  <p class="sub">The system now runs. This lesson is how you learn that something is wrong before a person
+  tells you, and how you find the cause.</p>
+</header>
+
+<div class="box predict">
+  <span class="label">Answer this before you read</span>
+  <p>An alarm says: <i>database CPU above 70 percent for 15 minutes</i>. It starts at three o'clock in the
+  morning. The person who reads it did not build the system.</p>
+  <p><b>What must the alarm contain, so that this person can act?</b> Name two things.</p>
+</div>
+
+<p class="lead">After this lesson you can read an alarm, say why it fired, and write a new one that another
+person can act on.</p>
+
+<h2><span class="num">1</span>Three words, kept apart</h2>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Word</th><th>What it is</th><th>Good for</th><th>Cost</th></tr></thead>
+  <tbody>
+    <tr><td><b>Log</b></td><td>A line of text with a time.</td><td>finding the cause of one event</td><td>by the gigabyte, for ingestion and for storage</td></tr>
+    <tr><td><b>Metric</b></td><td>A number with a time, for example "CPU, 62 percent".</td><td>watching a trend, and firing an alarm</td><td>low, and some are free</td></tr>
+    <tr><td><b>Trace</b></td><td>The path of one request through several services, with the time of each step.</td><td>finding the slow step</td><td>by the trace</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>You cannot run alarms on logs directly. A log must become a metric first. There are three ways to do that,
+and this system uses all three.</p>
+
+<h2><span class="num">2</span>Three ways a number reaches CloudWatch</h2>
+
+<figure>
+<svg viewBox="0 0 720 280" role="img" aria-label="Diagram: three ways a number reaches CloudWatch. AWS publishes service metrics. A metric filter turns log lines into a number. The embedded metric format makes a log line that is also a metric.">
+  <defs>
+    <marker id="g1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#000"/>
+    </marker>
+  </defs>
+  <g font-size="11.5">
+    <rect x="500" y="100" width="200" height="80" fill="#000"/>
+    <text x="600" y="134" text-anchor="middle" fill="#fff" font-size="13" font-weight="650">CloudWatch</text>
+    <text x="600" y="154" text-anchor="middle" fill="#d8d8d8">metrics, and then alarms</text>
+
+    <rect x="16" y="16" width="340" height="56" fill="#f6f6f6" stroke="#000" stroke-width="1"/>
+    <text x="30" y="37" font-weight="650">1 — AWS publishes it</text>
+    <text x="30" y="55" fill="#555">CPU of a service, requests on a load balancer, queue length</text>
+    <text x="30" y="68" fill="#555">You write nothing. Many are free.</text>
+    <line x1="360" y1="44" x2="496" y2="118" stroke="#000" stroke-width="1.2" marker-end="url(#g1)"/>
+
+    <rect x="16" y="104" width="340" height="72" fill="#fff" stroke="#000" stroke-width="1"/>
+    <text x="30" y="125" font-weight="650">2 — A metric filter reads your logs</text>
+    <text x="30" y="143" fill="#555">A pattern, for example the word ERROR, becomes a count.</text>
+    <text x="30" y="157" fill="#555">The log must exist first, and you pay for the log.</text>
+    <text x="30" y="171" fill="#555">Good for software that you cannot change.</text>
+    <line x1="360" y1="140" x2="496" y2="140" stroke="#000" stroke-width="1.2" marker-end="url(#g1)"/>
+
+    <rect x="16" y="200" width="340" height="72" fill="#f6f6f6" stroke="#000" stroke-width="1.6"/>
+    <text x="30" y="221" font-weight="650">3 — The log line IS the metric</text>
+    <text x="30" y="239" fill="#555">Your code writes one JSON line in an agreed shape.</text>
+    <text x="30" y="253" fill="#555">CloudWatch reads the numbers out of it. No API call,</text>
+    <text x="30" y="267" fill="#555">no waiting, no permission needed for the metric.</text>
+    <line x1="360" y1="236" x2="496" y2="162" stroke="#000" stroke-width="1.2" marker-end="url(#g1)"/>
+  </g>
+</svg>
+<figcaption><b>The third way is the one to learn.</b> It is called the embedded metric format. A container writes
+a log line and gets a metric for free, with no network call that can fail or be slow.</figcaption>
+</figure>
+
+<p>The worker pool of this system uses the third way, to report how much work waits. The scaling of that pool
+then reads the metric. A container that writes a line therefore changes the number of containers.</p>
+
+<h3>Logs</h3>
+
+<p>Container logs go to CloudWatch through the log driver in the task definition (lesson 4). Three rules:</p>
+
+<ul>
+  <li><b>Always set a retention.</b> A new log group keeps lines for ever, and you pay for ever. This system sets
+  a number of days for every group.</li>
+  <li><b>Never log a secret.</b> No password, no token, no sign-in code. A log is read by more people than a
+  database.</li>
+  <li><b>Watch the volume.</b> Logs are usually the largest observation cost, and one noisy line in a loop can
+  cost more than the servers.</li>
+</ul>
+
+<h2><span class="num">3</span>Alarms</h2>
+
+<p>An alarm watches one metric and has three states: <b>OK</b>, <b>ALARM</b>, and <b>INSUFFICIENT_DATA</b>.
+Five settings decide when it changes state. Learn all five, because four of them are the reason that an alarm is
+too noisy or silent.</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Setting</th><th>Meaning</th><th>A usual error</th></tr></thead>
+  <tbody>
+    <tr><td><b>statistic</b></td><td>Average, Maximum, Sum, or a percentile.</td><td>Average hides a problem that hits a few requests. Use Maximum or a percentile for those.</td></tr>
+    <tr><td><b>period</b></td><td>The length of one measurement, for example 60 or 300 seconds.</td><td>A short period makes noise. A long period makes you slow.</td></tr>
+    <tr><td><b>evaluation periods</b></td><td>How many periods it looks at.</td><td>One period fires on every short peak.</td></tr>
+    <tr><td><b>datapoints to alarm</b></td><td>How many of those must be bad.</td><td>"3 of 5" is calmer than "3 of 3", and it still finds a real problem.</td></tr>
+    <tr><td><b>treat missing data</b></td><td>What a period with no data means.</td><td>The dangerous one. See the box below.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<div class="box warn">
+  <span class="label">Missing data</span>
+  <p>A metric with no data is not zero. It means that nothing reported.</p>
+  <p>If you choose "missing means bad", an alarm fires every quiet night. If you choose "missing means good", an
+  alarm stays silent when the whole service is dead and reports nothing.</p>
+  <p>Choose for each alarm, with the question: <i>can this metric be legitimately absent?</i> For "errors each
+  minute", absence is good. For "the queue worker reported its heartbeat", absence is very bad.</p>
+</div>
+
+<h3>The part that most teams miss</h3>
+
+<p>Now the answer to the question at the top. An alarm needs two things more than a threshold:</p>
+
+<ol>
+  <li><b>An action.</b> An alarm with no action changes a colour on a screen that nobody watches. Every alarm in
+  this system sends to one SNS topic, and a person is subscribed to that topic.</li>
+  <li><b>A description that says what to do.</b> Not "CPU high", but the cause and the next step.</li>
+</ol>
+
+<p>This repository writes that description for every alarm. One of them reads, in effect: <i>"more than N
+connections on the database, about 70 percent of what it allows: lower the pool size or the maximum number of
+containers, or move to a larger size."</i></p>
+
+<p>A person at three o'clock in the morning can act on that sentence. They cannot act on "CPU high". When you
+write an alarm, write the sentence first, and the threshold after it.</p>
+
+<h3>What this system watches</h3>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Area</th><th>Examples of what it watches</th></tr></thead>
+  <tbody>
+    <tr><td>Database</td><td>CPU, CPU credits, number of connections, free memory, free disk</td></tr>
+    <tr><td>Web application</td><td>server errors, unhealthy containers, the time to answer</td></tr>
+    <tr><td>Automation service</td><td>whether it answers, and how much work waits</td></tr>
+    <tr><td>Worker pool</td><td>the length of the queue, and how long the oldest item has waited</td></tr>
+    <tr><td>Fast store</td><td>CPU, memory, number of connections, for each node</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>Notice the pattern: each one watches a resource that <b>runs out</b>. That is the useful question for a new
+alarm. Do not ask "what can I measure?". Ask "what runs out first, and what will I do when it does?"</p>
+
+<h2><span class="num">4</span>Who receives an alarm</h2>
+
+<p>SNS is a very simple service: a <b>topic</b> receives a message, and every <b>subscription</b> gets a copy. A
+subscription can be an email address, a telephone message, or a program.</p>
+
+<p>Every alarm in this system points at one topic. One place to change who is woken up.</p>
+
+<h2><span class="num">5</span>Events: something happened</h2>
+
+<p>EventBridge carries events. This system uses it in the two usual ways, and they are easy to confuse:</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Kind of rule</th><th>It fires</th><th>Used here for</th></tr></thead>
+  <tbody>
+    <tr><td><b>A schedule</b></td><td>on a clock, for example every minute</td><td>collecting numbers and sending them onward</td></tr>
+    <tr><td><b>A pattern</b></td><td>when AWS reports a matching event</td><td>a container stopped: why, and with what exit code</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>The second kind is worth copying. AWS reports every stopped task with its reason. A rule catches those events
+and sends them to a small program, so a container that fails is visible even if it never wrote a log line.</p>
+
+<h2><span class="num">6</span>One small Lambda function</h2>
+
+<p>Lambda runs code with no server and no container to keep alive. You give AWS a function; AWS runs it when
+something calls it, and you pay for the milliseconds.</p>
+
+<p>This system has exactly one. It takes numbers and events from CloudWatch and sends them to the tool that the
+team watches. It is a bridge, and it is the right size for Lambda: short, simple, and started by events.</p>
+
+<p>Three Lambda ideas to take away:</p>
+
+<ol>
+  <li><b>Synchronous or asynchronous.</b> A synchronous call waits for the answer. An asynchronous call returns
+  at once, and AWS retries a failure. Choose by whether anybody waits for the result.</li>
+  <li><b>A function has its own permission to be called.</b> That is a separate thing from the function's role.
+  When an event does not reach your function, check who is permitted to call it.</li>
+  <li><b>Logs can flow into it.</b> A subscription filter on a log group sends matching lines to a function as
+  they arrive. That is how a log line becomes an alert in another system.</li>
+</ol>
+
+<h2><span class="num">7</span>Traces</h2>
+
+<p>A trace follows one request through several services and records the time of each step. It answers the
+question that logs answer badly: <i>which step was slow?</i></p>
+
+<p>This system sends traces only when an address is set in the settings. With no address, the services send
+nothing. That is a good default for a tool that costs money for each trace.</p>
+
+<p>Each trace here also carries the identifiers of the things that the request touched. Therefore a slow request
+is not only slow: you can see which piece of work it was.</p>
+
+<h2><span class="num">8</span>Mistakes that cost hours</h2>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>What you see</th><th>The usual cause</th></tr></thead>
+  <tbody>
+    <tr><td>The alarm never fires, and the system was down</td><td>"Missing data means good", and the service reported nothing at all.</td></tr>
+    <tr><td>The alarm fires every night</td><td>A real daily pattern, or "missing data means bad" during the quiet hours.</td></tr>
+    <tr><td>Nobody acts on an alarm</td><td>It has no action, or a description that gives no next step.</td></tr>
+    <tr><td>The log bill is larger than the servers</td><td>No retention on a log group, or one noisy line inside a loop.</td></tr>
+    <tr><td>A metric is empty in the console</td><td>Wrong region, or wrong dimensions. A metric with different dimensions is a different metric.</td></tr>
+    <tr><td>The event never reaches the function</td><td>The function does not permit that service to call it.</td></tr>
+    <tr><td>An average looks fine, and users complain</td><td>Use a percentile. The slowest 5 percent of requests are invisible in an average.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2><span class="num">9</span>What to read in the repository</h2>
+
+<ol>
+  <li><p class="repo-ref">infra/main/alarms.tf</p><p>Read five alarms. For each one, read its description and say what you would do at three in the morning. This file is a lesson in writing alarms for a human reader.</p></li>
+  <li><p class="repo-ref">infra/main/oneuptime_bridge.tf</p><p>One function, one schedule rule, one event pattern rule, and the log subscriptions. It is a complete small system.</p></li>
+  <li><p class="repo-ref">infra/main/telemetry.tf</p><p>The header comment: a feature that stays off until an address is set, and a token that never enters the state file.</p></li>
+</ol>
+
+<h2><span class="num">10</span>Proof</h2>
+
+<div class="box">
+  <span class="label">Do this before lesson 9</span>
+  <ol>
+    <li>Choose five alarms from the repository. For each one write: what fired it, what you look at first, and
+    what you change.</li>
+    <li>Write a new alarm, on paper, for "the worker pool has stopped taking work". Choose the metric, the five
+    settings, and the sentence that a tired person will read. Say what "missing data" must mean, and why.</li>
+    <li>Say which of the three ways to make a metric you would use for "the number of files that failed a check",
+    and why.</li>
+  </ol>
+</div>
+
+<p>Lesson 9 is the last one: what this system costs, which decisions make it cheap, and one long exercise that
+goes through every layer of the course.</p>
+
+<nav class="pagenav">
+  <a href="07-deploy.html"><span class="dir">Previous</span>Lesson 7 — How a new version goes live</a>
+  <a href="09-cost-and-safety.html"><span class="dir">Next</span>Lesson 9 — Cost, safety and the final exercise</a>
+</nav>
+
+<footer class="site">
+  <p>Lesson 8 of 9. Written in ASD-STE100 Simplified Technical English.</p>
+</footer>
+
+</div>
+</body>
+</html>

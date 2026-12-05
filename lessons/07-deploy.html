@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 7 — How a new version goes live</title>
+<meta name="description" content="The image registry, database migrations, zero downtime, rollback and preview environments, in Simplified Technical English.">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="breadcrumb"><a href="../index.html">Course plan</a> / Lesson 7</p>
+
+<header class="masthead">
+  <p class="kicker">Lesson 7 of 9 · Delivery</p>
+  <h1>How a new version goes live</h1>
+  <p class="sub">People are working in the system right now. A new version must reach them without a stop, and
+  the database must change first. This lesson is the order of operations, and the reason behind each step.</p>
+</header>
+
+<div class="box predict">
+  <span class="label">Answer this before you read</span>
+  <p>The new version of the application needs a new database column. The migration runs <b>before</b> the new
+  version starts, and the old version keeps serving people for a few more minutes.</p>
+  <p><b>What must be true about that migration?</b> Write one rule.</p>
+</div>
+
+<p class="lead">After this lesson you can list the steps of a deploy, say what each step protects, and say how to
+go back when a step is wrong.</p>
+
+<h2><span class="num">1</span>The image registry</h2>
+
+<p>ECR holds the built images. Three settings make it safe:</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Setting</th><th>What it gives you</th></tr></thead>
+  <tbody>
+    <tr><td><b>Immutable tags</b></td><td>A version can never be replaced quietly. What ran yesterday is still exactly what you can read today.</td></tr>
+    <tr><td><b>Scan on push</b></td><td>AWS looks for known weaknesses in the image as it arrives.</td></tr>
+    <tr><td><b>A lifecycle rule</b></td><td>Keep the 20 newest images, delete the older ones. Enough room to go back; no bill that grows for ever.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>The tag of each image is the <b>git commit</b>. Therefore every running container points to one exact line of
+history. When somebody asks "what is in production?", the answer is a commit, not a date and not a guess.</p>
+
+<h2><span class="num">2</span>The order of a deploy</h2>
+
+<p>The deploy script runs nine steps. The order is the whole lesson: <b>the database changes while the old
+version is still serving, and the application changes last</b>.</p>
+
+<figure>
+<svg viewBox="0 0 720 420" role="img" aria-label="Diagram: the nine steps of a deploy, with a bar at the right showing which version serves the users during each step.">
+  <g font-size="11.5">
+    <text x="16" y="16" font-size="10.5" class="mono" fill="#6b6b6b" letter-spacing="1">THE STEPS</text>
+    <text x="560" y="16" font-size="10.5" class="mono" fill="#6b6b6b" letter-spacing="1">WHO SERVES</text>
+
+    <rect x="16" y="24" width="500" height="34" fill="#fff" stroke="#000" stroke-width="1"/>
+    <text x="28" y="45"><tspan font-weight="650">0</tspan>  Checks: the login, the time left, the clean working tree</text>
+
+    <rect x="16" y="62" width="500" height="34" fill="#fff" stroke="#000" stroke-width="1"/>
+    <text x="28" y="83"><tspan font-weight="650">1</tspan>  The state bucket (only on the first deploy)</text>
+
+    <rect x="16" y="100" width="500" height="34" fill="#f6f6f6" stroke="#000" stroke-width="1"/>
+    <text x="28" y="121"><tspan font-weight="650">3</tspan>  Build the images for ARM, and push them with the commit as the tag</text>
+
+    <rect x="16" y="138" width="500" height="34" fill="#fff" stroke="#000" stroke-width="1"/>
+    <text x="28" y="159"><tspan font-weight="650">2</tspan>  Apply the infrastructure, and the tools version</text>
+
+    <rect x="16" y="176" width="500" height="44" fill="#f6f6f6" stroke="#000" stroke-width="1.8"/>
+    <text x="28" y="196"><tspan font-weight="650">—</tspan>  A named database snapshot, before anything changes the data</text>
+    <text x="40" y="212" font-size="10.5" fill="#555">the 20 newest are kept; older ones are deleted</text>
+
+    <rect x="16" y="224" width="500" height="44" fill="#f6f6f6" stroke="#000" stroke-width="1.8"/>
+    <text x="28" y="244"><tspan font-weight="650">4</tspan>  Run the migrations, as a one-off task, with the NEW image</text>
+    <text x="40" y="260" font-size="10.5" fill="#555">a failure here stops the deploy, and nothing else changed</text>
+
+    <rect x="16" y="272" width="500" height="34" fill="#fff" stroke="#000" stroke-width="1"/>
+    <text x="28" y="293"><tspan font-weight="650">5–6</tspan>  The first administrator, and the provider keys</text>
+
+    <rect x="16" y="310" width="500" height="44" fill="#000" stroke="#000" stroke-width="1"/>
+    <text x="28" y="330" fill="#fff"><tspan font-weight="650">7</tspan>  Switch the services to the new version</text>
+    <text x="40" y="346" font-size="10.5" fill="#d8d8d8">new tasks start, pass their health checks, then old tasks stop</text>
+
+    <rect x="16" y="358" width="500" height="34" fill="#fff" stroke="#000" stroke-width="1"/>
+    <text x="28" y="379"><tspan font-weight="650">8</tspan>  Ask the public address for an answer, then print "Done"</text>
+
+    <rect x="560" y="24" width="140" height="282" fill="#f6f6f6" stroke="#000" stroke-width="1.4"/>
+    <text x="630" y="150" font-size="12" text-anchor="middle" font-weight="650">the OLD version</text>
+    <text x="630" y="168" font-size="11" text-anchor="middle">serves every person</text>
+    <text x="630" y="186" font-size="11" text-anchor="middle">through all of this</text>
+
+    <rect x="560" y="310" width="140" height="82" fill="#000"/>
+    <text x="630" y="346" font-size="12" text-anchor="middle" fill="#fff" font-weight="650">the NEW version</text>
+    <text x="630" y="364" font-size="11" text-anchor="middle" fill="#d8d8d8">from here</text>
+  </g>
+</svg>
+<figcaption><b>The old version serves until step 7.</b> The database is already new at step 4. That is the reason
+for the rule in the next section.</figcaption>
+</figure>
+
+<h2><span class="num">3</span>The migration rule</h2>
+
+<p>Now the answer to the question at the top.</p>
+
+<div class="box">
+  <span class="label">The rule</span>
+  <p><b>A migration must only add. It must never remove or rename.</b></p>
+  <p>Between step 4 and step 7, the <b>old</b> application code runs against the <b>new</b> database. If the
+  migration deleted a column, the old code would fail at once, for every person using the system.</p>
+</div>
+
+<p>So how do you ever remove a column? In two deploys, with the removal last:</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Deploy</th><th>The database</th><th>The code</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>add the new column</td><td>write to both columns, read the old one</td></tr>
+    <tr><td>2</td><td>fill the new column for old rows</td><td>read the new column, still write both</td></tr>
+    <tr><td>3</td><td>—</td><td>use the new column only</td></tr>
+    <tr><td>4</td><td>remove the old column</td><td>unchanged</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>It is slower, and it is the only way that nobody notices. The same rule applies to a stricter rule on a column:
+this repository adds the new, looser rule first, validates it in a later migration, and removes the old rule
+after that.</p>
+
+<details class="check">
+  <summary>Why does the migration run with the NEW image, and not the old one?</summary>
+  <div class="answer">
+    <p>Because the migration files are part of the new version. The old image does not contain them.</p>
+    <p>This is why the deploy has a separate one-off task with the same image: same code, different command.
+    Lesson 4, section 7 described it.</p>
+    <p>And this is why the step order is safe: the migration can fail without touching the running application,
+    because the application has not changed yet.</p>
+  </div>
+</details>
+
+<h2><span class="num">4</span>How to go back</h2>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>What is wrong</th><th>What you do</th><th>How long</th></tr></thead>
+  <tbody>
+    <tr><td>The new version is unhealthy</td><td>Nothing. The circuit breaker already put the old version back (lesson 4).</td><td>automatic</td></tr>
+    <tr><td>The new version is healthy but wrong</td><td>Check out the earlier commit and deploy it. A deploy is the way back.</td><td>minutes</td></tr>
+    <tr><td>The data is wrong</td><td>Restore the named snapshot that step 4 made, or use recovery to a minute (lesson 6).</td><td>longer; people lose the work after that moment</td></tr>
+    <tr><td>The migration failed</td><td>Nothing was switched. Fix the migration and start again.</td><td>minutes</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>Note the difference in the third row. Code can go back without loss. <b>Data cannot.</b> That is why the rules
+in lesson 6 are stricter than the rules anywhere else.</p>
+
+<h2><span class="num">5</span>Two deploys at the same time</h2>
+
+<p>Two deploys at once would both change the same services, and the result would depend on timing. The script
+prevents it with a lock: the second deploy waits, or it stops with a message.</p>
+
+<p>There is a second wait, and it is unusual enough to learn. The automation service holds work in memory. Before
+the switch, the deploy waits while an older container finishes what it holds. The container takes no new work in
+that time, because a newer container already exists and receives it.</p>
+
+<p>This is the pattern for any service that holds work:</p>
+
+<ol>
+  <li>Start the new version.</li>
+  <li>The old version stops accepting new work and sends it to the new version.</li>
+  <li>The old version finishes what it holds.</li>
+  <li>Only then it stops.</li>
+</ol>
+
+<h2><span class="num">6</span>A copy of the whole system, for one branch</h2>
+
+<p>A preview environment is a complete copy of the system for one branch: its own web application, its own
+automation service, its own empty database, on its own address.</p>
+
+<p>It is possible because of lesson 2. The whole system is a description, so a second copy is a second set of
+values and a second state file. Nothing is made by hand, so nothing is forgotten.</p>
+
+<p>Preview environments cost money while they exist. This repository closes them when the branch closes, and it
+also sweeps old ones each night. Build that from the first day, or you pay for copies that nobody uses.</p>
+
+<h2><span class="num">7</span>The deploy script tests itself</h2>
+
+<p>This is rare, and you should know that it is possible. The deploy script has its own tests, which run in
+continuous integration. They run the script against a <b>fake</b> AWS command and check the behaviour:</p>
+
+<ul>
+  <li>that the snapshot is taken before the migration, and that old snapshots are deleted correctly;</li>
+  <li>that only one deploy runs at a time, and that it waits for busy containers;</li>
+  <li>that the switch waits until the new version runs;</li>
+  <li>that a provider key of the wrong kind is refused before it is stored.</li>
+</ul>
+
+<p>A deploy script is the program that can do the most damage in the shortest time. Test it like one.</p>
+
+<h2><span class="num">8</span>Mistakes that cost hours</h2>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>What you see</th><th>The usual cause</th></tr></thead>
+  <tbody>
+    <tr><td>The deploy stops in the middle</td><td>The sign-in session expired. Sign in and start again: each step can repeat safely.</td></tr>
+    <tr><td>The old version breaks during the deploy</td><td>The migration removed or renamed something. See section 3.</td></tr>
+    <tr><td>The image will not push</td><td>The tag exists. Tags are immutable, and this is correct. Use the new commit.</td></tr>
+    <tr><td>The service holds the old version</td><td>The task definition did not change, or the service did not start a new deployment.</td></tr>
+    <tr><td>The new version starts and stops in a loop</td><td>The health check fails. Read the logs of the new tasks.</td></tr>
+    <tr><td>The deploy waits for a long time</td><td>A busy container holds work. This is the correct behaviour. Watch, do not force it.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2><span class="num">9</span>What to read in the repository</h2>
+
+<ol>
+  <li><p class="repo-ref">infra/deploy.sh</p><p>Read the step headers only, from top to bottom. Each one starts with a number and a short title. Read the whole of step 4 and step 7.</p></li>
+  <li><p class="repo-ref">infra/README.md</p><p>The section "Updating while experts are working". It is the same story in the words of the person who wrote the script.</p></li>
+  <li><p class="repo-ref">infra/deploy-drain-wait.test.sh</p><p>Open it to see what a test for a deploy script looks like.</p></li>
+</ol>
+
+<h2><span class="num">10</span>Proof</h2>
+
+<div class="box">
+  <span class="label">Do this before lesson 8</span>
+  <ol>
+    <li>Write the nine steps from memory. Beside each one write the sentence "if this fails now, then ...".</li>
+    <li>Describe how to remove a database column that is used today, without one failed request. Say how many
+    deploys you need.</li>
+    <li>Say, in one sentence each, how you go back from a bad version and from bad data, and why the second one
+    is not free.</li>
+  </ol>
+</div>
+
+<p>Lesson 8 is the layer that tells you that any of this went wrong, before a person tells you.</p>
+
+<nav class="pagenav">
+  <a href="06-data.html"><span class="dir">Previous</span>Lesson 6 — Where the data lives</a>
+  <a href="08-observation.html"><span class="dir">Next</span>Lesson 8 — How you see what happens</a>
+</nav>
+
+<footer class="site">
+  <p>Lesson 7 of 9. Written in ASD-STE100 Simplified Technical English.</p>
+</footer>
+
+</div>
+</body>
+</html>

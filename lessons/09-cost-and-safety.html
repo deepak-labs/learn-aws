@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 9 — Cost, safety and the final exercise</title>
+<meta name="description" content="What this system costs, the decisions that make it cheap, defence in depth, and one exercise through every layer. Simplified Technical English.">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="breadcrumb"><a href="../index.html">Course plan</a> / Lesson 9</p>
+
+<header class="masthead">
+  <p class="kicker">Lesson 9 of 9 · Cost, safety and the exercise</p>
+  <h1>Cost, safety and the final exercise</h1>
+  <p class="sub">Two questions decide whether a system survives: does it cost more than it earns, and what
+  happens on the worst day. Then one exercise takes you through all eight lessons in a single path.</p>
+</header>
+
+<div class="box predict">
+  <span class="label">Answer this before you read</span>
+  <p>Name the <b>three</b> things that you pay AWS for. Almost every line of a bill is one of them.</p>
+</div>
+
+<h2><span class="num">1</span>How an AWS bill works</h2>
+
+<p>The three things are <b>time</b>, <b>space</b> and <b>movement</b>:</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>You pay for</th><th>Examples</th><th>The lever</th></tr></thead>
+  <tbody>
+    <tr><td><b>Time</b>: something exists and waits</td><td>containers, the database, a NAT gateway, an interface endpoint, a load balancer</td><td>have fewer of them, or smaller, or only when needed</td></tr>
+    <tr><td><b>Space</b>: something is stored</td><td>files, old file versions, backups, logs, images</td><td>delete by age, with a rule, not by hand</td></tr>
+    <tr><td><b>Movement</b>: bytes cross a boundary</td><td>out to the internet, between zones, through a NAT gateway</td><td>keep traffic inside, and use free endpoints</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>The expensive mistakes are almost always in the first group: something that exists and waits, and that nobody
+uses. A forgotten copy of a test system costs money every hour of every night.</p>
+
+<h2><span class="num">2</span>The six decisions that make this system cheap</h2>
+
+<p>None of these is a trick. Each one is a decision with a cost on the other side, and you should be able to name
+both halves.</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Decision</th><th>What it saves</th><th>What it costs</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><b>ARM processors</b> for every container</td>
+      <td>about 20 percent of the container bill</td>
+      <td>You must build images for ARM. A wrong build fails with an unclear message.</td>
+    </tr>
+    <tr>
+      <td><b>Spot capacity</b> for the extra containers</td>
+      <td>up to 70 percent on everything above the minimum</td>
+      <td>AWS can take a container back with two minutes of warning. Work that lives in one place must not run there.</td>
+    </tr>
+    <tr>
+      <td><b>No NAT gateway</b></td>
+      <td>about 35 US dollars each month for each zone, and a charge for each gigabyte</td>
+      <td>The containers sit in a public subnet, so the security group is the only protection (lesson 3).</td>
+    </tr>
+    <tr>
+      <td><b>A gateway endpoint for S3</b></td>
+      <td>the movement charge for file traffic, and it is faster</td>
+      <td>Nothing. Always do this.</td>
+    </tr>
+    <tr>
+      <td><b>Bucket keys</b> on the encrypted buckets</td>
+      <td>most of the KMS charge, which is for each use</td>
+      <td>Nothing meaningful. The protection is the same.</td>
+    </tr>
+    <tr>
+      <td><b>Retention on logs</b>, and a rule that keeps only the 20 newest images</td>
+      <td>a storage bill that would grow for ever</td>
+      <td>Old logs and old images disappear. Choose the number on purpose.</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<p>Two more decisions in this repository are worth naming, because they are the kind that people forget:</p>
+
+<ul>
+  <li><b>Detailed container measurement is off by default.</b> The free service-wide numbers are enough for
+  scaling. The detailed ones cost money for each container, each minute, and few teams read them.</li>
+  <li><b>Copies of the system for a branch are closed automatically</b>, when the branch closes, and a nightly
+  sweep removes what is left (lesson 7).</li>
+</ul>
+
+<h3>A budget</h3>
+
+<p>AWS Budgets watches the bill and sends a message when the spend passes an amount. It is the alarm for the
+money, and it belongs in every account from the first day. A budget cannot prevent a cost. It can stop you from
+finding out at the end of the month.</p>
+
+<h2><span class="num">3</span>Safety: the same data behind three locks</h2>
+
+<p>Defence in depth means this: for each important thing, more than one protection must fail before the thing is
+lost. Look at the data with personal information in this system:</p>
+
+<figure>
+<svg viewBox="0 0 720 200" role="img" aria-label="Diagram: three locks around the personal data. The bucket policy, the role permission and the key policy.">
+  <g font-size="12">
+    <circle cx="360" cy="100" r="40" fill="#000"/>
+    <text x="360" y="97" text-anchor="middle" fill="#fff" font-size="11.5">personal</text>
+    <text x="360" y="112" text-anchor="middle" fill="#fff" font-size="11.5">data</text>
+
+    <rect x="30" y="20" width="200" height="58" fill="#fff" stroke="#000" stroke-width="1.4"/>
+    <text x="130" y="42" text-anchor="middle" font-weight="650">1 — the bucket</text>
+    <text x="130" y="60" font-size="10.5" text-anchor="middle" fill="#555">public access blocked,</text>
+    <text x="130" y="73" font-size="10.5" text-anchor="middle" fill="#555">HTTPS demanded</text>
+
+    <rect x="490" y="20" width="200" height="58" fill="#fff" stroke="#000" stroke-width="1.4"/>
+    <text x="590" y="42" text-anchor="middle" font-weight="650">2 — the role</text>
+    <text x="590" y="60" font-size="10.5" text-anchor="middle" fill="#555">the web application may</text>
+    <text x="590" y="73" font-size="10.5" text-anchor="middle" fill="#555">write, and never read</text>
+
+    <rect x="260" y="156" width="200" height="40" fill="#fff" stroke="#000" stroke-width="1.4"/>
+    <text x="360" y="173" text-anchor="middle" font-weight="650">3 — the key</text>
+    <text x="360" y="189" font-size="10.5" text-anchor="middle" fill="#555">only named roles may use it</text>
+
+    <line x1="232" y1="60" x2="322" y2="88" stroke="#6b6b6b" stroke-width="1"/>
+    <line x1="488" y1="60" x2="398" y2="88" stroke="#6b6b6b" stroke-width="1"/>
+    <line x1="360" y1="152" x2="360" y2="142" stroke="#6b6b6b" stroke-width="1"/>
+  </g>
+</svg>
+<figcaption><b>Three locks, three different services.</b> A wrong bucket policy is not enough. A too-wide role is
+not enough. The key policy refuses as well, and it refuses even an account administrator.</figcaption>
+</figure>
+
+<p>The same idea appears everywhere in this system, and now you can name each one:</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Protection</th><th>Lesson</th><th>What it survives</th></tr></thead>
+  <tbody>
+    <tr><td>Two separate AWS accounts</td><td>1</td><td>Any mistake in the test system reaching the live data.</td></tr>
+    <tr><td>Roles only, with short credentials</td><td>1</td><td>A key that leaks and works for months.</td></tr>
+    <tr><td>Tests that read the permission policies</td><td>2</td><td>A policy that slowly becomes too wide.</td></tr>
+    <tr><td>A subnet with no way out</td><td>3</td><td>Untrusted code that calls out to the internet.</td></tr>
+    <tr><td>Rules that name a group, not an address</td><td>3</td><td>A rule that is correct today and wrong next month.</td></tr>
+    <tr><td>Two container roles</td><td>4</td><td>Application code that holds the permissions of the start-up.</td></tr>
+    <tr><td>An internal load balancer</td><td>5</td><td>A second public address that goes around the firewall.</td></tr>
+    <tr><td>A bucket the application cannot read</td><td>6</td><td>A fault in the web application reading other people's uploads.</td></tr>
+    <tr><td>Immutable image tags</td><td>7</td><td>A version that quietly changes under a running system.</td></tr>
+    <tr><td>Deletion protection and prevent_destroy</td><td>7</td><td>One wrong command deleting the database.</td></tr>
+    <tr><td>Alarms with a sentence of advice</td><td>8</td><td>A real problem that nobody understands at night.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>Add one more: uploaded files can be scanned for malicious content as they arrive. The people who send files
+are not attackers, but one of their computers can be.</p>
+
+<h2><span class="num">4</span>The final exercise</h2>
+
+<p>This is the exercise that proves the whole course. One person uploads one file. Follow it.</p>
+
+<figure>
+<svg viewBox="0 0 720 400" role="img" aria-label="Diagram: the path of one uploaded file through the browser, CloudFront, the web container, the raw bucket, a worker, the clean bucket and CloudWatch.">
+  <defs>
+    <marker id="h1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#000"/>
+    </marker>
+  </defs>
+  <g font-size="11.5">
+    <rect x="16" y="20" width="150" height="50" fill="#fff" stroke="#000" stroke-width="1.2"/>
+    <text x="91" y="42" text-anchor="middle" font-weight="650">the browser</text>
+    <text x="91" y="58" font-size="10" text-anchor="middle" fill="#555">a person with a file</text>
+
+    <rect x="16" y="110" width="150" height="46" fill="#f6f6f6" stroke="#000" stroke-width="1.2"/>
+    <text x="91" y="130" text-anchor="middle">CloudFront</text>
+    <text x="91" y="146" font-size="10" text-anchor="middle" fill="#555">and the firewall</text>
+
+    <rect x="16" y="196" width="150" height="56" fill="#fff" stroke="#000" stroke-width="1.8"/>
+    <text x="91" y="218" text-anchor="middle" font-weight="650">web container</text>
+    <text x="91" y="234" font-size="10" text-anchor="middle" fill="#555">checks who you are,</text>
+    <text x="91" y="246" font-size="10" text-anchor="middle" fill="#555">then signs a link</text>
+
+    <rect x="16" y="292" width="150" height="46" fill="#f6f6f6" stroke="#000" stroke-width="1.2"/>
+    <text x="91" y="312" text-anchor="middle">the database</text>
+    <text x="91" y="328" font-size="10" text-anchor="middle" fill="#555">the session, the work</text>
+
+    <rect x="276" y="20" width="184" height="60" fill="#f6f6f6" stroke="#000" stroke-width="1.8"/>
+    <text x="368" y="42" text-anchor="middle" font-weight="650">RAW bucket</text>
+    <text x="368" y="58" font-size="10" text-anchor="middle" fill="#555">quarantine, key A</text>
+    <text x="368" y="72" font-size="10" text-anchor="middle" fill="#555">short retention</text>
+
+    <rect x="276" y="170" width="184" height="60" fill="#fff" stroke="#000" stroke-width="1.8"/>
+    <text x="368" y="192" text-anchor="middle" font-weight="650">worker container</text>
+    <text x="368" y="208" font-size="10" text-anchor="middle" fill="#555">no database, no inbound port</text>
+    <text x="368" y="222" font-size="10" text-anchor="middle" fill="#555">its own role</text>
+
+    <rect x="276" y="300" width="184" height="60" fill="#f6f6f6" stroke="#000" stroke-width="1.8"/>
+    <text x="368" y="322" text-anchor="middle" font-weight="650">CLEAN bucket</text>
+    <text x="368" y="338" font-size="10" text-anchor="middle" fill="#555">checked files, key B</text>
+    <text x="368" y="352" font-size="10" text-anchor="middle" fill="#555">and the report</text>
+
+    <rect x="540" y="170" width="164" height="60" fill="#000"/>
+    <text x="622" y="196" text-anchor="middle" fill="#fff" font-weight="650">CloudWatch</text>
+    <text x="622" y="214" font-size="10" text-anchor="middle" fill="#d8d8d8">the queue, and the alarm</text>
+
+    <line x1="91" y1="70" x2="91" y2="106" stroke="#000" stroke-width="1.2" marker-end="url(#h1)"/>
+    <text x="99" y="92" font-size="10">1</text>
+    <line x1="91" y1="156" x2="91" y2="192" stroke="#000" stroke-width="1.2" marker-end="url(#h1)"/>
+    <text x="99" y="178" font-size="10">2</text>
+    <line x1="91" y1="252" x2="91" y2="288" stroke="#000" stroke-width="1.2" marker-end="url(#h1)"/>
+    <text x="99" y="274" font-size="10">3</text>
+    <path d="M170,46 L272,46" fill="none" stroke="#000" stroke-width="1.2" marker-end="url(#h1)"/>
+    <text x="214" y="38" font-size="10" text-anchor="middle">4 — the file itself</text>
+    <line x1="368" y1="80" x2="368" y2="166" stroke="#000" stroke-width="1.2" marker-end="url(#h1)"/>
+    <text x="376" y="128" font-size="10">5 — read</text>
+    <line x1="368" y1="230" x2="368" y2="296" stroke="#000" stroke-width="1.2" marker-end="url(#h1)"/>
+    <text x="376" y="266" font-size="10">6 — write</text>
+    <line x1="464" y1="200" x2="536" y2="200" stroke="#000" stroke-width="1.2" marker-end="url(#h1)"/>
+    <text x="500" y="192" font-size="10" text-anchor="middle">7</text>
+    <path d="M272,330 C 220,330 200,270 170,240" fill="none" stroke="#000" stroke-width="1.2" marker-end="url(#h1)"/>
+    <text x="196" y="300" font-size="10">8 — the report</text>
+  </g>
+</svg>
+<figcaption><b>One file, eight steps, every lesson.</b> Answer the questions below for each numbered step.</figcaption>
+</figure>
+
+<h3>The questions</h3>
+
+<p>Answer in writing, without this site open. Then open each answer.</p>
+
+<details class="check">
+  <summary>Steps 1 and 2 — the browser asks the application for permission to upload. Name every piece between the browser and the container, and say what each one does.</summary>
+  <div class="answer">
+    <p>DNS gives the browser a CloudFront address. CloudFront ends the HTTPS connection, the firewall examines the
+    request, and the security headers are added to the answer. CloudFront enters the network through a private
+    door and reaches the internal load balancer, which has no public address. The load balancer chooses a
+    container that passed its health check, and sends the request on port 3000. The container's security group
+    accepts that connection because the rule names the load balancer's group. (Lessons 3 and 5.)</p>
+  </div>
+</details>
+
+<details class="check">
+  <summary>Step 3 — the container asks the database who this person is. Name four separate protections on that one connection.</summary>
+  <div class="answer">
+    <ol>
+      <li>The database is in a private subnet, whose route table has no way out.</li>
+      <li>Its security group accepts port 5432 from the application group only.</li>
+      <li>It has no public address.</li>
+      <li>The application connects with its own database login, which can use the application tables only. The
+      administrator password is a different value that AWS keeps and no person reads.</li>
+    </ol>
+    <p>(Lessons 3 and 6.)</p>
+  </div>
+</details>
+
+<details class="check">
+  <summary>Step 4 — the file goes to the bucket and not through the container. Which role signs the link, and which two permissions does it need?</summary>
+  <div class="answer">
+    <p>The <b>task role</b> of the web container signs it, because the running code does the signing. (The
+    execution role stopped working when the container started.)</p>
+    <p>It needs the S3 permission to write the object, and permission on the <b>KMS key</b> of the raw bucket,
+    because the bucket encrypts with your own key. S3 alone is not enough.</p>
+    <p>The link is valid for one operation, on one object, for a few minutes. It is never stronger than the role
+    that signed it: if the role loses the permission, the link stops working. (Lessons 4 and 6.)</p>
+  </div>
+</details>
+
+<details class="check">
+  <summary>Step 5 — the worker reads the raw file. Why can the worker read it, and the web container cannot?</summary>
+  <div class="answer">
+    <p>Because they have different roles, and the permissions differ on purpose. The web container's role permits
+    writing to the raw bucket and not reading from it. The worker's role permits reading.</p>
+    <p>The key policy says the same thing a second time: it names the roles that may use the key, so a wider S3
+    permission added later still changes nothing.</p>
+    <p>The value of this design: a fault in the web application, which is the part that strangers talk to, cannot
+    read other people's uploads. (Lessons 1, 4 and 6.)</p>
+  </div>
+</details>
+
+<details class="check">
+  <summary>Steps 6 and 7 — the worker writes the result and reports how much work waits. How does the number of workers follow the amount of work?</summary>
+  <div class="answer">
+    <p>The worker writes a log line in the embedded metric format, so the line is also a metric, with no API call.
+    CloudWatch holds the number. A scaling rule reads it and adds or removes worker containers, with a short wait
+    before it adds and a long wait before it removes.</p>
+    <p>An alarm watches the same number. If the queue stays long, a person is told, with a sentence that says
+    what to do. (Lessons 4 and 8.)</p>
+  </div>
+</details>
+
+<details class="check">
+  <summary>Step 8 — the web application reads the report. What is different about this permission, compared with the raw bucket?</summary>
+  <div class="answer">
+    <p>Here the web application <b>may</b> read, but only the clean bucket, and its permission on that key is
+    decrypt only. The reads are bounded and recorded.</p>
+    <p>Say the shape out loud: <i>write where the danger is, read where the danger has been removed.</i> That one
+    sentence is the design. (Lesson 6.)</p>
+  </div>
+</details>
+
+<details class="check">
+  <summary>The whole path — a new version of the worker must go live now, and three workers are busy. What happens?</summary>
+  <div class="answer">
+    <p>The deploy takes a database snapshot, runs the migrations with the new image while the old version still
+    serves, and only then switches the services. A busy container holds work, so the deploy waits for it: it takes
+    no new work, it finishes what it holds, and then it stops. A new version that never becomes healthy is
+    removed, and the old one returns, with no person watching.</p>
+    <p>The migration added columns and removed nothing, because the old version ran against the new database for
+    those few minutes. (Lesson 7.)</p>
+  </div>
+</details>
+
+<h2><span class="num">5</span>Where to go after this course</h2>
+
+<p>You now know one system completely. That is worth more than a shallow knowledge of forty services. Three next
+steps, in order:</p>
+
+<ol>
+  <li><b>Read the AWS documentation for the services that you already use here</b>, one each week. You have the
+  context now, so the documents are readable.</li>
+  <li><b>Practise the bad day.</b> In a test account: delete a container, fill a disk, break a health check,
+  restore a database from a snapshot. The first time that you restore a database must not be the real time.</li>
+  <li><b>Then add one service</b>, when a real problem asks for it. A queue when work must wait. A different
+  database when the shape of the data demands it. Never add a service to learn it in a live system.</li>
+</ol>
+
+<h2><span class="num">6</span>What to read in the repository</h2>
+
+<ol>
+  <li><p class="repo-ref">infra/main/alarms.tf</p><p>Read the whole file now. With eight lessons behind you, every alarm is about a part that you can name.</p></li>
+  <li><p class="repo-ref">infra/main/kms.tf and infra/main/user_data.tf</p><p>The two files of the final exercise. The header comments are the design, written in words.</p></li>
+  <li><p class="repo-ref">infra/README.md</p><p>Read it from the top again. On the first day it was a list of unknown words. It should now read as a description of a system that you know.</p></li>
+</ol>
+
+<h2><span class="num">7</span>The last proof</h2>
+
+<div class="box">
+  <span class="label">You have finished the course when you can do this</span>
+  <p>Take a blank sheet of paper and a colleague who does not know the system. In fifteen minutes, draw and
+  explain:</p>
+  <ol>
+    <li>The network, with its subnets, its route tables and its doors.</li>
+    <li>The path of one page request, from the browser to the database.</li>
+    <li>The path of one uploaded file, and why the web application cannot read it.</li>
+    <li>What happens during a deploy, and what protects the people who are working.</li>
+    <li>Three things that would wake somebody at night, and what that person would do.</li>
+  </ol>
+  <p>If your colleague can repeat it back, you know the system. Then tick the last boxes on the
+  <a href="../index.html">course plan</a>.</p>
+</div>
+
+<nav class="pagenav">
+  <a href="08-observation.html"><span class="dir">Previous</span>Lesson 8 — How you see what happens</a>
+  <a href="../index.html"><span class="dir">Back to</span>Course plan</a>
+</nav>
+
+<footer class="site">
+  <p>Lesson 9 of 9. Written in ASD-STE100 Simplified Technical English.</p>
+</footer>
+
+</div>
+</body>
+</html>

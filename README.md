@@ -24,7 +24,19 @@ no account number, no bucket name and no internet address.
 ## Structure
 
 ```
-index.html              the course plan, the lesson list and the checklist
-assets/style.css        one stylesheet
-lessons/01-access.html  lesson 1, and the lessons that follow
+index.html         the course plan, the lesson list and the checklist
+assets/style.css   one stylesheet
+lessons/          the nine lessons
 ```
+
+## The lessons
+
+1. **How AWS lets you in** — accounts, regions, zones, identity, policies, roles, OIDC
+2. **Terraform: the written record of the system** — state, plan and apply, loops, switches, tests
+3. **The network: your own building inside AWS** — address ranges, subnets, route tables, gateways, security groups
+4. **Containers on ECS Fargate** — task definitions, services, the two roles, Spot capacity, automatic scaling
+5. **The front door** — load balancer, health checks, CloudFront, certificates, DNS, the web firewall
+6. **Where the data lives** — RDS, backups, S3, KMS keys, Secrets Manager
+7. **How a new version goes live** — the image registry, migrations, zero downtime, rollback
+8. **How you see what happens** — logs, metrics, alarms, events, Lambda
+9. **Cost, safety and the final exercise** — the cost levers, defence in depth, one file through every layer

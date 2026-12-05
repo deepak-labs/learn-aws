@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 5 — The front door: load balancer, CloudFront, certificates and DNS</title>
+<meta name="description" content="Listeners, target groups, health checks, CloudFront, ACM certificates, DNS validation and the web firewall, in Simplified Technical English.">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="breadcrumb"><a href="../index.html">Course plan</a> / Lesson 5</p>
+
+<header class="masthead">
+  <p class="kicker">Lesson 5 of 9 · The edge</p>
+  <h1>The front door</h1>
+  <p class="sub">Lesson 4 put containers in the network. Now a request from a real person must find one of them,
+  over HTTPS, on a name that people can type, and without the bad traffic.</p>
+</header>
+
+<div class="box predict">
+  <span class="label">Answer this before you read</span>
+  <p>CloudFront is a cache. This system switches the cache completely off: it stores nothing, and every request
+  goes to a container.</p>
+  <p><b>Name three reasons to keep CloudFront, with the cache off.</b></p>
+  <p>Section 4 gives six.</p>
+</div>
+
+<p class="lead">After this lesson you can follow one request from the browser to the container, and name what each
+hop adds.</p>
+
+<h2><span class="num">1</span>The four hops</h2>
+
+<figure>
+<svg viewBox="0 0 720 300" role="img" aria-label="Diagram: four hops from the browser to the container, with what each hop adds.">
+  <defs>
+    <marker id="e1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#000"/>
+    </marker>
+  </defs>
+  <g font-size="12">
+    <rect x="20" y="14" width="300" height="40" fill="#fff" stroke="#000" stroke-width="1"/>
+    <text x="170" y="39" text-anchor="middle">The browser asks for a page</text>
+    <text x="340" y="30" font-size="10.5" fill="#555">it looks the name up in DNS, and</text>
+    <text x="340" y="44" font-size="10.5" fill="#555">it gets a CloudFront address</text>
+    <line x1="170" y1="54" x2="170" y2="76" stroke="#000" stroke-width="1.2" marker-end="url(#e1)"/>
+
+    <rect x="20" y="78" width="300" height="52" fill="#f6f6f6" stroke="#000" stroke-width="1.6"/>
+    <text x="170" y="99" text-anchor="middle" font-weight="650">CloudFront, near the person</text>
+    <text x="170" y="117" font-size="10.5" text-anchor="middle" fill="#555">the firewall decides here</text>
+    <text x="340" y="94" font-size="10.5" fill="#555">ends the HTTPS connection · adds the</text>
+    <text x="340" y="108" font-size="10.5" fill="#555">security headers · compresses · HTTP/3</text>
+    <text x="340" y="122" font-size="10.5" fill="#555">· refuses what the firewall blocks</text>
+    <line x1="170" y1="130" x2="170" y2="152" stroke="#000" stroke-width="1.2" marker-end="url(#e1)"/>
+    <text x="178" y="146" font-size="10" fill="#555">over the AWS network, never the internet</text>
+
+    <rect x="20" y="154" width="300" height="52" fill="#fff" stroke="#000" stroke-width="1.6"/>
+    <text x="170" y="175" text-anchor="middle" font-weight="650">The load balancer, inside the VPC</text>
+    <text x="170" y="193" font-size="10.5" text-anchor="middle" fill="#555">it has no public address</text>
+    <text x="340" y="170" font-size="10.5" fill="#555">chooses a container that is healthy</text>
+    <text x="340" y="184" font-size="10.5" fill="#555">· spreads the load over the zones</text>
+    <text x="340" y="198" font-size="10.5" fill="#555">· removes a container that fails</text>
+    <line x1="170" y1="206" x2="170" y2="228" stroke="#000" stroke-width="1.2" marker-end="url(#e1)"/>
+    <text x="178" y="222" font-size="10" fill="#555">plain HTTP, port 3000, inside the private network</text>
+
+    <rect x="20" y="230" width="300" height="46" fill="#f6f6f6" stroke="#000" stroke-width="1.6"/>
+    <text x="170" y="252" text-anchor="middle" font-weight="650">One web container</text>
+    <text x="170" y="268" font-size="10.5" text-anchor="middle" fill="#555">it answers the page</text>
+    <text x="340" y="252" font-size="10.5" fill="#555">the only hop that knows the person,</text>
+    <text x="340" y="266" font-size="10.5" fill="#555">the session and the data</text>
+  </g>
+</svg>
+<figcaption><b>Four hops.</b> HTTPS stops at CloudFront. Inside AWS the traffic is plain HTTP, on a network that
+no other customer can see. Lesson 6 adds the fifth hop, the database.</figcaption>
+</figure>
+
+<h2><span class="num">2</span>The load balancer</h2>
+
+<p>An Application Load Balancer has four parts. Learn the four names, and the AWS console becomes readable.</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Part</th><th>What it is</th><th>In this system</th></tr></thead>
+  <tbody>
+    <tr><td><b>Load balancer</b></td><td>The thing with the address. It has a node in each subnet that you give it.</td><td>internal, in the two private subnets</td></tr>
+    <tr><td><b>Listener</b></td><td>A port that it accepts traffic on.</td><td>one listener, port 80</td></tr>
+    <tr><td><b>Rule</b></td><td>"Send a request with this path or host to that target group."</td><td>one default rule: send everything to the application</td></tr>
+    <tr><td><b>Target group</b></td><td>The pool of things that answer, and the health check for them.</td><td>the containers, by address, on port 3000</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>The target type is <b>ip</b>, not <b>instance</b>. On Fargate there is no machine to name, so the target group
+holds the private address of each task. The ECS service adds and removes those addresses by itself. You never
+manage the list.</p>
+
+<h3>The health check, and the four numbers</h3>
+
+<p>The health check is the most useful part of the load balancer, and most teams leave it at the default values.
+This system does not. The numbers are worth your time:</p>
+
+<figure>
+<svg viewBox="0 0 720 220" role="img" aria-label="Diagram: two timelines. A new container takes traffic after two passed checks, ten seconds. A failing container leaves after five failed checks, twenty five seconds, and then connections drain for thirty seconds.">
+  <g font-size="11">
+    <text x="16" y="20" font-size="12" font-weight="650">A new container joins</text>
+    <line x1="16" y1="60" x2="700" y2="60" stroke="#000" stroke-width="1"/>
+    <g>
+      <circle cx="90" cy="60" r="7" fill="#fff" stroke="#000" stroke-width="1.4"/>
+      <circle cx="150" cy="60" r="7" fill="#000"/>
+      <circle cx="210" cy="60" r="7" fill="#000"/>
+      <text x="90" y="46" text-anchor="middle" fill="#555">start</text>
+      <text x="150" y="46" text-anchor="middle">pass</text>
+      <text x="210" y="46" text-anchor="middle">pass</text>
+      <text x="240" y="64">→ it now receives requests, about 10 seconds after it started</text>
+      <text x="90" y="80" font-size="10" text-anchor="middle" fill="#555">0 s</text>
+      <text x="150" y="80" font-size="10" text-anchor="middle" fill="#555">5 s</text>
+      <text x="210" y="80" font-size="10" text-anchor="middle" fill="#555">10 s</text>
+    </g>
+
+    <text x="16" y="124" font-size="12" font-weight="650">A container starts to fail</text>
+    <line x1="16" y1="164" x2="700" y2="164" stroke="#000" stroke-width="1"/>
+    <g>
+      <circle cx="90" cy="164" r="7" fill="#fff" stroke="#000" stroke-width="1.4"/>
+      <circle cx="140" cy="164" r="7" fill="#fff" stroke="#000" stroke-width="1.4"/>
+      <circle cx="190" cy="164" r="7" fill="#fff" stroke="#000" stroke-width="1.4"/>
+      <circle cx="240" cy="164" r="7" fill="#fff" stroke="#000" stroke-width="1.4"/>
+      <circle cx="290" cy="164" r="7" fill="#fff" stroke="#000" stroke-width="1.4"/>
+      <text x="190" y="150" text-anchor="middle">five failed checks, 25 seconds</text>
+      <text x="320" y="168">→ no new requests go to it</text>
+      <rect x="470" y="150" width="160" height="28" fill="#f6f6f6" stroke="#000" stroke-width="1"/>
+      <text x="550" y="168" text-anchor="middle">30 s to finish its work</text>
+      <text x="640" y="168">→ it stops</text>
+    </g>
+    <text x="16" y="206" font-size="10.5" fill="#555">Fast to join, slow to leave. The thirty seconds are the deregistration delay: a request that already started must finish.</text>
+  </g>
+</svg>
+<figcaption><b>Why a short interval matters.</b> With the AWS default values a new container waits about 30
+seconds before it takes traffic. Here it waits about 10, so a deploy is shorter and a failure is shorter.</figcaption>
+</figure>
+
+<p>The health check asks for one path, <code>/api/health</code>, and it accepts only the answer 200. Write such a
+path in every application that you build. It must check that the application can do its work, and it must answer
+quickly.</p>
+
+<details class="check">
+  <summary>Why is the time to leave longer than the time to join?</summary>
+  <div class="answer">
+    <p>Because the two mistakes cost different amounts.</p>
+    <p>If you remove a container too early, you throw away a container that only had one slow moment, and the
+    people on it lose their request. If you remove it too late, a few requests fail for 25 seconds.</p>
+    <p>The deregistration delay is separate and it protects an answer that is already in progress. The container
+    takes no new request, and it keeps the ones that it holds. A file upload is the usual reason.</p>
+  </div>
+</details>
+
+<h2><span class="num">3</span>Internal, not public</h2>
+
+<p>This load balancer is <b>internal</b>. It has no public address at all. You cannot reach it from the internet
+even if you know its name.</p>
+
+<p>CloudFront reaches it through a <b>VPC origin</b>: a private door from CloudFront into the VPC, over the AWS
+network. The path from the person to the container never touches the public internet after CloudFront.</p>
+
+<p>The gain is large and it costs nothing: there is no second address that somebody can find and use to go around
+the firewall. The usual mistake in this design is a public load balancer that still accepts traffic from anybody
+who knows its name, which makes the firewall at the front useless.</p>
+
+<h2><span class="num">4</span>CloudFront with no cache</h2>
+
+<p>Now the question from the top. A cache that stores nothing still earns its place. Six reasons:</p>
+
+<ol>
+  <li><b>It is the public address.</b> The system answers on a name from the first day, with HTTPS, and with no
+  domain and no DNS work.</li>
+  <li><b>It ends the HTTPS connection near the person.</b> The slow part of HTTPS is the first exchange, and a
+  near server makes it fast. The long part of the journey then uses a connection that AWS keeps open.</li>
+  <li><b>It adds the security headers</b> to every answer, in one place, from an AWS-managed policy. No
+  application code can forget them.</li>
+  <li><b>It is where the firewall sits.</b> Bad traffic stops before it enters your network and before it costs
+  you a container.</li>
+  <li><b>It gives newer protocols to everybody:</b> HTTP/2, HTTP/3, IPv6 and compression, without any change in
+  the application.</li>
+  <li><b>It hides the origin.</b> With a VPC origin, there is no public address behind it to attack.</li>
+</ol>
+
+<div class="box">
+  <span class="label">Why the cache is off</span>
+  <p>Every page of this system is personal: it depends on who signed in. A cache that stored one page could serve
+  it to another person. That is a serious data fault, and no header can be trusted to prevent it everywhere.</p>
+  <p>The code sets the cache policy to "caching disabled", and it forwards everything that the application needs
+  to make the page. The choice is deliberate, not forgotten. Say that clearly in a review, or somebody will
+  "fix" it.</p>
+</div>
+
+<h3>A viewer function</h3>
+
+<p>CloudFront can run a very small program on each request, at the edge. This system uses one for a single job:
+when the team moves to the new domain, visits to the old address are sent to the new one. Requests to the
+programmatic interface are never sent, so other programs keep working.</p>
+
+<h2><span class="num">5</span>Certificates and names</h2>
+
+<p>A certificate proves that the name belongs to you. AWS Certificate Manager makes them free, and renews them
+by itself. Two rules decide everything:</p>
+
+<ul>
+  <li><b>The region rule.</b> A certificate for CloudFront must be in <code>us-east-1</code>. A certificate for a
+  load balancer must be in the same region as the load balancer. This is the reason for the second connection to
+  AWS in the Terraform code.</li>
+  <li><b>The proof rule.</b> You prove that you own the name by adding a DNS record that AWS asks for. The
+  certificate stays "pending" until the record exists.</li>
+</ul>
+
+<figure>
+<svg viewBox="0 0 720 240" role="img" aria-label="Diagram: four steps to put a domain in front of the system. Request the certificate, add the DNS record, the certificate is issued, then CloudFront answers on the domain.">
+  <defs>
+    <marker id="e2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#000"/>
+    </marker>
+  </defs>
+  <g font-size="12">
+    <rect x="30" y="10" width="660" height="42" fill="#fff" stroke="#000" stroke-width="1.2"/>
+    <text x="46" y="29" font-weight="650">1</text>
+    <text x="70" y="29">You set the domain name. Terraform asks for a certificate. Nothing else changes yet.</text>
+    <text x="70" y="45" font-size="10.5" fill="#555">The system keeps answering on the CloudFront address the whole time.</text>
+    <line x1="360" y1="52" x2="360" y2="68" stroke="#000" stroke-width="1.2" marker-end="url(#e2)"/>
+
+    <rect x="30" y="70" width="660" height="42" fill="#f6f6f6" stroke="#000" stroke-width="1.6"/>
+    <text x="46" y="89" font-weight="650">2</text>
+    <text x="70" y="89">A DNS record proves that you own the name.</text>
+    <text x="70" y="105" font-size="10.5" fill="#555">If AWS holds the zone, Terraform writes it. If not, an output prints the exact records for a person to add.</text>
+    <line x1="360" y1="112" x2="360" y2="128" stroke="#000" stroke-width="1.2" marker-end="url(#e2)"/>
+
+    <rect x="30" y="130" width="660" height="42" fill="#fff" stroke="#000" stroke-width="1.2"/>
+    <text x="46" y="149" font-weight="650">3</text>
+    <text x="70" y="149">AWS sees the record and issues the certificate. This takes a few minutes.</text>
+    <text x="70" y="165" font-size="10.5" fill="#555">Terraform waits for it, so the next step cannot start too early.</text>
+    <line x1="360" y1="172" x2="360" y2="188" stroke="#000" stroke-width="1.2" marker-end="url(#e2)"/>
+
+    <rect x="30" y="190" width="660" height="42" fill="#f6f6f6" stroke="#000" stroke-width="1.6"/>
+    <text x="46" y="209" font-weight="650">4</text>
+    <text x="70" y="209">CloudFront answers on the domain. Both addresses now work.</text>
+    <text x="70" y="225" font-size="10.5" fill="#555">People sign in once more, because a sign-in belongs to the address where it was made.</text>
+  </g>
+</svg>
+<figcaption><b>A domain in four steps, with no interruption.</b> The old address keeps working at every step.
+This is how you change a public address for users who are working now.</figcaption>
+</figure>
+
+<p>The design in <code>infra/main/domain.tf</code> adds a third stage: when everybody uses the new name, one
+switch sends page visits from the old address to the new one. Programmatic callers are never redirected, because
+they change on their own time.</p>
+
+<h2><span class="num">6</span>The web firewall</h2>
+
+<p>A web firewall (AWS calls it WAF) looks at each request before CloudFront answers it. This system has three
+rules, in order:</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Order</th><th>Rule</th><th>What it stops</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>Rate limit for each address</td><td>One address that sends very many requests in five minutes.</td></tr>
+    <tr><td>2</td><td>AWS list: known bad input</td><td>Known attack patterns, for example paths and payloads from public exploits.</td></tr>
+    <tr><td>3</td><td>AWS list: address reputation</td><td>Addresses that AWS has seen attacking other customers.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>Two design decisions here are worth more than the rules themselves.</p>
+
+<h3>Count mode</h3>
+
+<p>A new rule can be set to <b>count</b> instead of <b>block</b>. It then changes nothing, and it only writes a
+number for each request that it would have blocked. You watch the numbers for a week. If the rule would have
+blocked real users, you learn it without hurting anybody.</p>
+
+<p>This system keeps its optional rule group in count mode until somebody looks at the counts. Use this method for
+every firewall rule that you ever add, in any system.</p>
+
+<h3>A rule set that is deliberately absent</h3>
+
+<p>AWS also sells rule groups that read the <b>body</b> of a request. This system leaves them out, with a comment
+that gives the reason: the application saves large documents, and the body rules would refuse them.</p>
+
+<p>That is the honest shape of security work. A rule that blocks real work gets switched off by somebody at
+midnight, and then nothing protects you. A smaller rule set that stays on is worth more.</p>
+
+<h2><span class="num">7</span>When you do not own the whole front door</h2>
+
+<p>This part is advanced, and it teaches a lesson that few courses give.</p>
+
+<p>Another team hangs one path of the same domain on the same CloudFront distribution, and sends it to their own
+system. Two teams now share one resource, and Terraform wants to own all of it: each apply would delete the other
+team's part.</p>
+
+<p>The repository solves it in three lines:</p>
+
+<ol>
+  <li><code>ignore_changes</code> on the origins and the path rules, so Terraform never touches the other team's
+  parts.</li>
+  <li>A <b>postcondition</b> that proves, at every apply, that this system's own origin still points at this
+  system's load balancer.</li>
+  <li>A second postcondition that proves that no other team's path rule points at this system's origin.</li>
+</ol>
+
+<p>So Terraform stops owning the parts that it must not own, and it proves the parts that it must. Read the end of
+<code>infra/main/edge.tf</code>, and the error messages: they tell the next engineer exactly what to do.</p>
+
+<h2><span class="num">8</span>Mistakes that cost hours</h2>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>What you see</th><th>The usual cause</th></tr></thead>
+  <tbody>
+    <tr><td>CloudFront answers 502 or 504</td><td>No healthy target. The problem is in the container or the health check, not in CloudFront.</td></tr>
+    <tr><td>The certificate stays "pending validation"</td><td>The DNS record is missing, wrong, or in another zone. Read the exact record that AWS asks for.</td></tr>
+    <tr><td>The certificate is issued, and CloudFront refuses it</td><td>It is in the wrong region. CloudFront reads <code>us-east-1</code> only.</td></tr>
+    <tr><td>Every request shows the same client address in the logs</td><td>The application reads the direct address. It must read the forwarded address, and it must know how many hops to trust.</td></tr>
+    <tr><td>Users lose their session after the domain change</td><td>This is correct. A sign-in belongs to one address.</td></tr>
+    <tr><td>Large saves fail, and small ones work</td><td>A size limit or a body rule in the firewall. Look at the blocked requests before you change the application.</td></tr>
+    <tr><td>A deploy makes another team's site disappear</td><td>You own a shared resource. See section 7.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2><span class="num">9</span>What to read in the repository</h2>
+
+<ol>
+  <li><p class="repo-ref">infra/main/edge.tf</p><p>The whole file, 141 lines. The header comment names the three parts. The end of the file holds the shared-ownership lesson.</p></li>
+  <li><p class="repo-ref">infra/main/waf.tf</p><p>The header comment and the three rules. Read why the body rules are absent.</p></li>
+  <li><p class="repo-ref">infra/main/domain.tf</p><p>The header comment only: the three stages of a domain change, written as a plan for a person.</p></li>
+</ol>
+
+<h2><span class="num">10</span>Proof</h2>
+
+<div class="box">
+  <span class="label">Do this before lesson 6</span>
+  <ol>
+    <li>Draw the four hops. On each arrow write the protocol and the port.</li>
+    <li>Say what happens, second by second, when one container stops answering. Use the four health check
+    numbers.</li>
+    <li>Explain to somebody why a cache that caches nothing is still worth its cost. Give at least four
+    reasons.</li>
+  </ol>
+</div>
+
+<p>Lesson 6 goes to the last hop: the database, the buckets, the keys and the secrets.</p>
+
+<nav class="pagenav">
+  <a href="04-containers.html"><span class="dir">Previous</span>Lesson 4 — Containers on ECS Fargate</a>
+  <a href="06-data.html"><span class="dir">Next</span>Lesson 6 — Where the data lives</a>
+</nav>
+
+<footer class="site">
+  <p>Lesson 5 of 9. Written in ASD-STE100 Simplified Technical English.</p>
+</footer>
+
+</div>
+</body>
+</html>

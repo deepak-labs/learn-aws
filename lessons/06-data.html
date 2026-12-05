@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 6 — Where the data lives: RDS, S3, KMS and Secrets Manager</title>
+<meta name="description" content="Managed PostgreSQL, buckets, encryption keys and secrets, in Simplified Technical English.">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="breadcrumb"><a href="../index.html">Course plan</a> / Lesson 6</p>
+
+<header class="masthead">
+  <p class="kicker">Lesson 6 of 9 · Data</p>
+  <h1>Where the data lives</h1>
+  <p class="sub">The database, the buckets, the encryption keys and the secrets. This is the layer where a
+  mistake cannot be undone by a new deploy, so the rules are stricter.</p>
+</header>
+
+<div class="box predict">
+  <span class="label">Answer this before you read</span>
+  <p>A file in a bucket is encrypted with a KMS key. Your role has <b>full</b> permission on S3: every action, on
+  every bucket.</p>
+  <p><b>Can you read the file?</b> Answer yes or no, and give the reason.</p>
+</div>
+
+<p class="lead">After this lesson you can say where each kind of data lives, who can reach it, and what you do
+when somebody deletes something by mistake.</p>
+
+<h2><span class="num">1</span>The database</h2>
+
+<p>RDS is PostgreSQL that AWS runs for you. AWS patches it, backs it up, and replaces the machine when it fails.
+You keep the schema and the queries.</p>
+
+<h3>Where it sits</h3>
+
+<ul>
+  <li>In the <b>private subnets</b>, through a <b>subnet group</b> that names them. No route to the internet.</li>
+  <li>Behind a security group that accepts port 5432 from the application group only (lesson 3).</li>
+  <li>With <code>publicly_accessible = false</code>, so AWS gives it no public address.</li>
+</ul>
+
+<p>Three separate protections, and each one alone would be enough. Lesson 9 returns to this idea.</p>
+
+<h3>Backups: three different things</h3>
+
+<p>People say "backup" for three things that behave differently. Learn all three, because the one you need
+depends on the accident.</p>
+
+<figure>
+<svg viewBox="0 0 720 250" role="img" aria-label="Diagram: three kinds of backup. Daily automatic backups, point in time recovery over a window, and manual snapshots that you keep.">
+  <g font-size="11.5">
+    <text x="16" y="18" font-size="12" font-weight="650">1 — Automatic daily backup</text>
+    <line x1="16" y1="52" x2="700" y2="52" stroke="#000" stroke-width="1"/>
+    <g fill="#000">
+      <rect x="90" y="44" width="8" height="16"/><rect x="230" y="44" width="8" height="16"/>
+      <rect x="370" y="44" width="8" height="16"/><rect x="510" y="44" width="8" height="16"/>
+      <rect x="650" y="44" width="8" height="16"/>
+    </g>
+    <text x="16" y="76" fill="#555">One each night, in a quiet hour. AWS keeps them for a chosen number of days, then deletes them.</text>
+
+    <text x="16" y="110" font-size="12" font-weight="650">2 — Recovery to any minute</text>
+    <rect x="90" y="128" width="568" height="22" fill="#f6f6f6" stroke="#000" stroke-width="1"/>
+    <text x="374" y="143" text-anchor="middle">any minute inside this window</text>
+    <text x="16" y="170" fill="#555">AWS also stores the change log. You can ask for the database exactly as it was at 14:32 yesterday.</text>
+
+    <text x="16" y="204" font-size="12" font-weight="650">3 — Manual snapshot</text>
+    <line x1="16" y1="232" x2="700" y2="232" stroke="#000" stroke-width="1"/>
+    <rect x="300" y="222" width="12" height="20" fill="#000"/>
+    <text x="320" y="238">one copy that you make on purpose, and that stays until you delete it</text>
+  </g>
+</svg>
+<figcaption><b>Which one you need.</b> A machine fault: AWS uses the daily backup. A bad data change at a known
+time: recovery to a minute. A risky deploy: a manual snapshot, taken first, on purpose.</figcaption>
+</figure>
+
+<p>The deploy script of this system takes a <b>manual snapshot before every migration</b>, with the version in its
+name. Lesson 7 shows where in the order it happens.</p>
+
+<h3>Four settings that prevent a disaster</h3>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>deletion_protection = true</code></td><td>AWS refuses to delete the database until a person switches this off on purpose.</td></tr>
+    <tr><td><code>prevent_destroy = true</code></td><td>Terraform refuses to delete it, even when a person asks for a full destroy.</td></tr>
+    <tr><td><code>skip_final_snapshot = false</code></td><td>If it is ever deleted, AWS makes one last copy first.</td></tr>
+    <tr><td><code>storage_encrypted = true</code></td><td>The disk is encrypted. You cannot add this later without rebuilding the database.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>The last line is the important one for a new system: <b>decide encryption before the first deploy</b>. Several
+AWS settings behave like that.</p>
+
+<h3>The maintenance window</h3>
+
+<p>This system sets <code>apply_immediately = false</code>. A change to the size or the engine version does not
+happen at once. It waits for the weekly maintenance window, in the night.</p>
+
+<p>This has a consequence that confuses people, and the repository has a long comment about it: between your
+apply and the window, <b>the database runs with the old size while the files describe the new one</b>. The alarms
+in this system handle that: they watch the size that runs and the size that was asked for, and they use the safer
+of the two thresholds until the change happens.</p>
+
+<h3>The password that nobody knows</h3>
+
+<p>The administrator password is made by AWS, stored by AWS in Secrets Manager, and rotated by AWS. Terraform
+never sees it. No person types it.</p>
+
+<p>The application does not use that password. It has its own database login with fewer rights, and it reads its
+own secret. Inside the database, the application login can use the application tables and nothing else.</p>
+
+<p>This is least privilege applied twice: once in AWS, and once inside the database.</p>
+
+<h3>Burstable sizes and credits</h3>
+
+<p>The small database sizes (their names start with <code>db.t</code>) are <b>burstable</b>. They earn CPU
+credits while they are quiet, and they spend credits when they are busy. When the credits reach zero, the
+database becomes very slow, and no alarm about CPU fires, because the CPU is not full.</p>
+
+<p>For that reason this system has an alarm on the <b>credit balance</b>, not only on the CPU. If you ever meet a
+database that is "slow for no reason", look at the credits first.</p>
+
+<h2><span class="num">2</span>Buckets</h2>
+
+<p>S3 holds files. A bucket is one store with one name, and the name is global: no other AWS customer in the world
+can use it while you have it. For that reason this system puts the account number at the end of each bucket name.</p>
+
+<h3>The six settings that every bucket needs</h3>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>Setting</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>Block public access</td><td>Four switches, all on. This is the setting whose absence puts companies in the news.</td></tr>
+    <tr><td>Encryption</td><td>Always on. Either an AWS key, or your own key (see section 3).</td></tr>
+    <tr><td>Versions</td><td>An overwrite or a delete keeps the old copy. It is the only protection against "I saved the wrong file".</td></tr>
+    <tr><td>A bucket policy that demands HTTPS</td><td>It refuses any request that is not encrypted in transit.</td></tr>
+    <tr><td>Ownership controls</td><td>Your account owns every object, so permissions stay simple.</td></tr>
+    <tr><td>Lifecycle rules</td><td>Delete or move old objects by age. Without one, a bucket only grows, and so does the bill.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>All six are in <code>infra/main/storage.tf</code>, and the file writes them once for three buckets with
+<code>for_each</code>. That is the lesson 2 idea doing real work: one description, no copy, no bucket that
+somebody forgot.</p>
+
+<h3>How a browser uploads a large file</h3>
+
+<p>The application does not receive the file and then send it to S3. That would use the container's memory, its
+time and its network.</p>
+
+<p>Instead the application signs a <b>presigned link</b>: a URL that permits one operation, on one object, for a
+few minutes. The browser then sends the file straight to S3. A large file goes in parts, and S3 joins them at the
+end.</p>
+
+<p>The container therefore handles permission, and never the bytes.</p>
+
+<h3>A bucket that the application can write and never read</h3>
+
+<p>This is the best design idea in the storage layer of this system, and you can copy it anywhere.</p>
+
+<figure>
+<svg viewBox="0 0 720 230" role="img" aria-label="Diagram: the browser uploads to the raw bucket with a presigned link. The web application can write but not read it. A worker reads raw, writes clean. The web application reads only clean.">
+  <defs>
+    <marker id="f1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#000"/>
+    </marker>
+  </defs>
+  <g font-size="11.5">
+    <rect x="16" y="24" width="150" height="44" fill="#fff" stroke="#000" stroke-width="1"/>
+    <text x="91" y="51" text-anchor="middle">the browser</text>
+
+    <rect x="16" y="150" width="150" height="48" fill="#fff" stroke="#000" stroke-width="1.6"/>
+    <text x="91" y="170" text-anchor="middle" font-weight="650">web container</text>
+    <text x="91" y="187" text-anchor="middle" fill="#555">signs the link</text>
+
+    <rect x="266" y="24" width="180" height="60" fill="#f6f6f6" stroke="#000" stroke-width="1.6"/>
+    <text x="356" y="46" text-anchor="middle" font-weight="650">RAW bucket</text>
+    <text x="356" y="63" font-size="10.5" text-anchor="middle" fill="#555">quarantine · key A</text>
+    <text x="356" y="77" font-size="10.5" text-anchor="middle" fill="#555">kept only for a short time</text>
+
+    <rect x="266" y="140" width="180" height="60" fill="#f6f6f6" stroke="#000" stroke-width="1.6"/>
+    <text x="356" y="162" text-anchor="middle" font-weight="650">CLEAN bucket</text>
+    <text x="356" y="179" font-size="10.5" text-anchor="middle" fill="#555">checked files · key B</text>
+
+    <rect x="536" y="82" width="168" height="60" fill="#fff" stroke="#000" stroke-width="1.6"/>
+    <text x="620" y="104" text-anchor="middle" font-weight="650">worker container</text>
+    <text x="620" y="121" font-size="10.5" text-anchor="middle" fill="#555">reads RAW, writes CLEAN</text>
+    <text x="620" y="135" font-size="10.5" text-anchor="middle" fill="#555">no database</text>
+
+    <line x1="170" y1="46" x2="262" y2="46" stroke="#000" stroke-width="1.2" marker-end="url(#f1)"/>
+    <text x="216" y="38" font-size="10" text-anchor="middle">the file</text>
+
+    <path d="M91,146 C 91,100 150,96 170,70" fill="none" stroke="#6b6b6b" stroke-width="1" stroke-dasharray="3 3" marker-end="url(#f1)"/>
+    <text x="100" y="112" font-size="10" fill="#555">a link to write, never to read</text>
+
+    <line x1="450" y1="60" x2="532" y2="98" stroke="#000" stroke-width="1.2" marker-end="url(#f1)"/>
+    <line x1="532" y1="128" x2="450" y2="162" stroke="#000" stroke-width="1.2" marker-end="url(#f1)"/>
+    <line x1="262" y1="172" x2="172" y2="172" stroke="#000" stroke-width="1.2" marker-end="url(#f1)"/>
+    <text x="216" y="166" font-size="10" text-anchor="middle">read</text>
+  </g>
+</svg>
+<figcaption><b>Quarantine.</b> The web application can put a file into the raw bucket, and it can never read one
+back. A fault in the web application therefore cannot read other people's uploads, because the permission does
+not exist.</figcaption>
+</figure>
+
+<p>Ask yourself the question that this design answers: <i>if an attacker controlled my web container completely,
+what could they reach?</i> Here the answer is: not the raw uploads.</p>
+
+<h2><span class="num">3</span>Keys</h2>
+
+<p>Now the answer to the question at the top of the lesson.</p>
+
+<div class="box">
+  <span class="label">The answer</span>
+  <p><b>No.</b> Full permission on S3 is not enough.</p>
+  <p>The file is encrypted with a KMS key. To read it you also need permission on the <b>key</b>:
+  <code>kms:Decrypt</code>. S3 gives you the bytes only after KMS agrees to unlock them.</p>
+  <p>Two separate permissions guard one file. This is the most common cause of "access denied" when the S3 policy
+  looks perfect.</p>
+</div>
+
+<h3>Two kinds of encryption at rest</h3>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th></th><th>AWS key (SSE-S3)</th><th>Your own key (SSE-KMS)</th></tr></thead>
+  <tbody>
+    <tr><td>Who controls it</td><td>AWS</td><td>You, with a key policy</td></tr>
+    <tr><td>Can you refuse one role</td><td>No</td><td>Yes</td></tr>
+    <tr><td>Cost</td><td>none</td><td>a small charge for the key, and a charge for each use</td></tr>
+    <tr><td>Use it for</td><td>ordinary application files</td><td>other people's personal data</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>This system uses both, and the choice follows the data: the ordinary buckets use the AWS key, and the two
+buckets that hold people's exported data use their own keys, one for each bucket.</p>
+
+<div class="box">
+  <span class="label">A saving that matters at scale</span>
+  <p>With your own key, S3 asks KMS about every object. With <b>bucket keys</b> switched on, S3 asks once and uses
+  the answer for many objects. The protection is the same, and the KMS bill falls by a large factor.</p>
+  <p>Switch bucket keys on for every bucket that uses a KMS key and holds many objects.</p>
+</div>
+
+<h3>A key policy that stops an administrator</h3>
+
+<p>This is the part that surprises experienced engineers. A KMS key has <b>its own policy</b>, and that policy can
+be stricter than any IAM policy in the account.</p>
+
+<p>The two buckets with personal data in this system use that fact. Their key policies separate two things that
+people think are one:</p>
+
+<ul>
+  <li><b>Administer the key</b>: create it, describe it, rotate it, schedule its deletion. The account keeps
+  this.</li>
+  <li><b>Use the key</b>: encrypt and decrypt. <b>Only the named roles</b> have this. The account root does not.</li>
+</ul>
+
+<p>Therefore a wide permission policy that somebody adds to the account later still cannot read that data.
+The key refuses, and the key is the second lock.</p>
+
+<details class="check">
+  <summary>If no person can use the key, how can the team ever fix an emergency?</summary>
+  <div class="answer">
+    <p>The right to <b>change the key policy</b> stays with the account. In an emergency a person with that right
+    changes the policy, and then uses the key.</p>
+    <p>The difference is that the action is deliberate, slow and visible in the records. It cannot happen by
+    accident, and it cannot happen quietly.</p>
+    <p>That is the real goal of a key policy: not "nobody ever", but "nobody by accident, and never without a
+    trace".</p>
+  </div>
+</details>
+
+<h2><span class="num">4</span>Secrets</h2>
+
+<p>Secrets Manager holds values that must not be in Git, in an image or in a log. Each secret has versions, so a
+rotation keeps the old value until every reader has the new one.</p>
+
+<p>This system holds the session signing value, the application's database password, the first administrator's
+password, the shared value between the two services, and the keys for outside providers.</p>
+
+<h3>The three ways to keep a secret out of the state file</h3>
+
+<p>Lesson 2 said that the Terraform state holds a copy of every value. For a password, a copy is a second place to
+lose it. This system uses three methods, and you should know all three:</p>
+
+<ol>
+  <li><b>Let AWS own it.</b> The database administrator password is made and kept by RDS. Terraform only reads
+  the name of the secret, never the value.</li>
+  <li><b>Make it, and do not keep it.</b> The session value and the first password are made as <b>ephemeral</b>
+  values and written with <b>write-only</b> arguments. The plan and the state hold nothing.</li>
+  <li><b>Let the deploy script store it.</b> Terraform makes an empty secret. The script puts the provider keys
+  into it, directly. It prints only "set" or "not set", never a value.</li>
+</ol>
+
+<h2><span class="num">5</span>A fast store for small values</h2>
+
+<p>One part of this system needs a very fast store for small values that change often, and that it can rebuild at
+any time. It uses ElastiCache with Valkey, which is the open version of Redis.</p>
+
+<p>The rule for such a store: keep nothing in it that you cannot rebuild. Use it as a copy, never as the only
+record. In this system the values also exist in the database, so the loss of the whole store costs only time.</p>
+
+<h2><span class="num">6</span>Mistakes that cost hours</h2>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th>What you see</th><th>The usual cause</th></tr></thead>
+  <tbody>
+    <tr><td>"Access denied" on a file, and the S3 policy is correct</td><td>The KMS key. You need <code>kms:Decrypt</code> as well.</td></tr>
+    <tr><td>The application cannot reach the database</td><td>The security group, or the subnet group names the wrong subnets. Test from a container, never from your laptop.</td></tr>
+    <tr><td>A size change does not happen</td><td>It waits for the maintenance window. This is the chosen behaviour.</td></tr>
+    <tr><td>The database is slow, and the CPU is low</td><td>The CPU credits are empty, or the connections are full.</td></tr>
+    <tr><td>"Too many connections"</td><td>Each container holds a pool. Containers multiplied by pool size must stay under the limit of the database size.</td></tr>
+    <tr><td>A bucket name is refused</td><td>Somebody in the world has it. Names are global.</td></tr>
+    <tr><td>The S3 bill grows and nobody uploads more</td><td>Versions. Every overwrite keeps a copy. Add a lifecycle rule for old versions.</td></tr>
+    <tr><td>A presigned link stops working</td><td>It expired, or the role that signed it lost the permission. A link is never stronger than its signer.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2><span class="num">7</span>What to read in the repository</h2>
+
+<ol>
+  <li><p class="repo-ref">infra/main/database.tf</p><p>88 lines. Read every line. It is the clearest file in the repository.</p></li>
+  <li><p class="repo-ref">infra/main/storage.tf</p><p>How six settings reach three buckets with one block each.</p></li>
+  <li><p class="repo-ref">infra/main/kms.tf</p><p>The header comment. It explains the split between administering a key and using a key, in eight lines. It is the best short text on KMS that you will find.</p></li>
+  <li><p class="repo-ref">infra/main/user_data.tf</p><p>The header comment: why these two buckets are not in the shared group, and what each one holds.</p></li>
+</ol>
+
+<h2><span class="num">8</span>Proof</h2>
+
+<div class="box">
+  <span class="label">Do this before lesson 7</span>
+  <p>Answer these four questions in writing:</p>
+  <ol>
+    <li>A person deletes important rows at 14:30. It is now 15:10. What do you do, and what do you lose?</li>
+    <li>A file in the raw bucket must be read by a new service. Name every permission that the new service
+    needs. There are at least three.</li>
+    <li>Why can the web application not read the raw bucket, and why is that a feature?</li>
+    <li>Name the three methods that keep a secret out of the Terraform state, and when you use each one.</li>
+  </ol>
+</div>
+
+<p>Lesson 7 puts the layers together: how a new version of the application reaches the containers, with the
+database changing first, and with nobody losing their work.</p>
+
+<nav class="pagenav">
+  <a href="05-front-door.html"><span class="dir">Previous</span>Lesson 5 — The front door</a>
+  <a href="07-deploy.html"><span class="dir">Next</span>Lesson 7 — How a new version goes live</a>
+</nav>
+
+<footer class="site">
+  <p>Lesson 6 of 9. Written in ASD-STE100 Simplified Technical English.</p>
+</footer>
+
+</div>
+</body>
+</html>
